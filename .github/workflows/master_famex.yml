@@ -39,16 +39,11 @@ jobs:
           cp -r messages .next/standalone/messages
           mkdir -p .next/standalone/node_modules/@prisma
           cp -r node_modules/.prisma .next/standalone/node_modules/.prisma
-          cp -r node_modules/prisma .next/standalone/node_modules/prisma
           cp -r node_modules/@prisma/client .next/standalone/node_modules/@prisma/client
-          cp -r node_modules/@prisma/engines .next/standalone/node_modules/@prisma/engines
-          cp -r node_modules/@prisma/engines-version .next/standalone/node_modules/@prisma/engines-version
-          cp -r node_modules/@prisma/fetch-engine .next/standalone/node_modules/@prisma/fetch-engine
-          cp -r node_modules/@prisma/get-platform .next/standalone/node_modules/@prisma/get-platform
-          cp -r node_modules/@prisma/debug .next/standalone/node_modules/@prisma/debug
           cp package.json .next/standalone/package.json
           cp scripts/azure-boot.js .next/standalone/boot.js
-          test -d .next/standalone/node_modules/@prisma/engines
+          test -d .next/standalone/node_modules/.prisma
+          test -f .next/standalone/boot.js
           cd .next/standalone
           zip -r "$GITHUB_WORKSPACE/release.zip" .
 
