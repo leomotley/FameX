@@ -1,0 +1,413 @@
+"use client";
+
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { useFormStatus } from "react-dom";
+import { ArrowDown, ArrowUp, CircleMinus, RefreshCw } from "lucide-react";
+import { placeOrderAction, type OrderState } from "@/lib/actions/orders";
+import { serviceHeadings } from "@/lib/catalogue-name";
+import { useFormTone } from "./claim-fx";
+import { useTopUp } from "./top-up";
+import { FilterMenu } from "./filter-menu";
+import { Tip } from "./tip";
+import { PlatformIcon } from "./platform-icon";
+import { Field, TextArea, TextInput } from "./ui/field";
+import { compareCatalogue, comparePlatforms } from "@/lib/catalogue-name";
+import { chargeForQuantity } from "@/lib/money";
+import { quantityPresets, type OrderKind } from "@/lib/order-kind";
+import { formatCount, formatPence } from "@/lib/format";
+import type { ServiceView } from "@/lib/service-view";
+
+const copy = {
+  search: "Search by name",
+  link: "Link",
+  linkHelp: "Paste the full link, starting with https://",
+  quantity: "Quantity",
+  custom: "Custom quantity",
+  comments: "Comments",
+  commentsHelp: "One comment on each line.",
+  usernames: "Usernames",
+  usernamesHelp: "One username on each line.",
+  username: "Username",
+  answer: "Answer number",
+  groups: "Groups",
+  groupsHelp: "One group on each line.",
+  min: "Minimum",
+  max: "Maximum",
+  posts: "New posts",
+  oldPosts: "Existing posts",
+  delay: "Delay",
+  expiry: "Expiry",
+  expiryHelp: "Optional. Use day/month/year, for example 29/11/2026.",
+  drip: "Drip-feed",
+  runs: "Runs",
+  interval: "Interval in minutes",
+  charge: "Charge",
+  balance: "Balance",
+  submit: "Place order",
+  platform: "Platform",
+  type: "Type",
+  allPlatforms: "All platforms",
+  allTypes: "All types",
+  subscriptionNote: "You're charged for the maximum on each post included. If you don't set a post limit, this charge covers one post.",
+  minutes: "minutes",
+};
+
+function Submit({ label }: { label: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button className="fx-btn fx-btn-primary w-full" type="submit" disabled={pending}>
+      {pending ? "…" : label}
+    </button>
+  );
+}
+
+export function OrderForm({
+  services,
+  balancePence,
+  errors,
+  initialServiceId,
+}: {
+  services: ServiceView[];
+  balancePence: number;
+  errors: Record<string, string>;
+  initialServiceId?: string;
+}) {
+  const [state, formAction] = useActionState(placeOrderAction, {} as OrderState);
+  const [query, setQuery] = useState("");
+  const [platform, setPlatform] = useState("all");
+  const [offering, setOffering] = useState("all");
+  const opening = services.find((item) => item.id === initialServiceId) ?? services[0];
+  const openingPresets = opening ? quantityPresets(Math.max(opening.min, 1), Math.max(opening.max, opening.min)) : [];
+  const [serviceId, setServiceId] = useState(opening?.id ?? "");
+  const [quantity, setQuantity] = useState(openingPresets[0] ?? 0);
+  const [min, setMin] = useState(opening?.min || 100);
+  const [max, setMax] = useState(opening?.max || 100);
+  const [posts, setPosts] = useState(0);
+  const [oldPosts, setOldPosts] = useState(0);
+  const [idempotencyKey] = useState(() => crypto.randomUUID().replace(/-/g, ""));
+  const [page, setPage] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const topUp = useTopUp();
+
+  const platforms = useMemo(() => [...new Set(services.map((item) => item.platform))].sort(comparePlatforms), [services]);
+  const offerings = useMemo(() => [...new Set(services.map((item) => item.offering))].sort((a, b) => a.localeCompare(b, "en-GB")), [services]);
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const filtered = services.filter((item) => {
+      if (platform !== "all" && item.platform !== platform) return false;
+      if (offering !== "all" && item.offering !== offering) return false;
+      return !needle || `${item.name} ${item.detail}`.toLowerCase().includes(needle);
+    });
+    return filtered.sort(compareCatalogue);
+  }, [offering, platform, query, services]);
+  const pageSize = 8;
+  const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+  const safePage = Math.min(page, pages - 1);
+  const pageItems = matches.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const headings = useMemo(() => {
+    const labels = serviceHeadings(matches);
+    return new Map(matches.map((item, index) => [item.id, labels[index]]));
+  }, [matches]);
+  useEffect(() => {
+    setPage(0);
+  }, [query, platform, offering]);
+  const service = matches.find((item) => item.id === serviceId) ?? matches[0];
+  const presets = service ? quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min)) : [];
+
+  useFormTone(state.error);
+  const billable = billableQuantity(service?.kind, quantity, max, posts, oldPosts);
+  const charge = service ? chargeForQuantity(billable, service.ratePence) : 0;
+
+  if (!service) return null;
+
+  const shortfall = Math.max(0, charge - balancePence);
+  function choose(item: ServiceView) {
+    setServiceId(item.id);
+    const next = quantityPresets(Math.max(item.min, 1), Math.max(item.max, item.min));
+    setQuantity(next[0] ?? item.min);
+    setMin(item.min || 100);
+    setMax(item.max || 100);
+    setPicking(false);
+  }
+  const catalogue = (
+    <>
+      <div className="flex items-center gap-2">
+        <TextInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.search} aria-label={copy.search} />
+        <FilterMenu
+          label="Filters"
+          groups={[
+            { id: "platform", title: copy.platform, value: platform, onChange: setPlatform, options: [{ value: "all", label: copy.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item }))] },
+            { id: "type", title: copy.type, value: offering, onChange: setOffering, options: [{ value: "all", label: copy.allTypes }, ...offerings.map((item) => ({ value: item, label: item }))] },
+          ]}
+        />
+      </div>
+      <div className="mt-3 grid gap-2">
+        {pageItems.map((item) => {
+          const selected = item.id === service.id;
+          return (
+            <button key={item.id} type="button" onClick={() => choose(item)} className={`rounded-[16px] border px-4 py-3 text-left ${selected ? "border-accent" : "border-line bg-surface"}`}>
+              <span className="flex items-center gap-3">
+                <span className={`grid size-4 shrink-0 place-items-center rounded-full border ${selected ? "border-accent" : "border-line-strong"}`}>
+                  {selected ? <span className="size-2 rounded-full bg-accent" /> : null}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <PlatformIcon name={item.platform} />
+                    <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{headings.get(item.id) ?? item.name}</span>
+                    <span className="text-sm text-ink-muted">#{item.providerServiceId}</span>
+                  </span>
+                  {item.detail ? <span className="mt-1 block text-sm text-ink-muted">{item.detail}</span> : null}
+                </span>
+                <span className="shrink-0 text-right text-sm sm:hidden">
+                  <span className="block font-semibold tabular-nums">{formatPence(item.ratePence)}</span>
+                  <span className="block text-xs text-ink-muted">per 1,000</span>
+                </span>
+                <span className="hidden shrink-0 items-center gap-4 text-sm sm:flex">
+                  <span className="grid gap-1">
+                    <Tip label={`Minimum: ${formatCount(item.min)}`}>
+                      <ArrowDown size={16} strokeWidth={1.5} aria-hidden />
+                      <span className="tabular-nums text-ink">{formatCount(item.min)}</span>
+                    </Tip>
+                    <Tip label={`Refill: ${item.refill ? "Yes" : "No"}`}>
+                      <RefreshCw size={16} strokeWidth={1.5} aria-hidden />
+                      <span>{item.refill ? "Yes" : "No"}</span>
+                    </Tip>
+                  </span>
+                  <span className="grid gap-1">
+                    <Tip label={`Maximum: ${formatCount(item.max)}`}>
+                      <ArrowUp size={16} strokeWidth={1.5} aria-hidden />
+                      <span className="tabular-nums text-ink">{formatCount(item.max)}</span>
+                    </Tip>
+                    <Tip label={`Cancel: ${item.cancel ? "Yes" : "No"}`}>
+                      <CircleMinus size={16} strokeWidth={1.5} aria-hidden />
+                      <span>{item.cancel ? "Yes" : "No"}</span>
+                    </Tip>
+                  </span>
+                  <span className="text-right">
+                    <span className="block font-semibold">{formatPence(item.ratePence)}</span>
+                    <span className="block text-xs text-ink-muted">per 1,000</span>
+                  </span>
+                </span>
+              </span>
+              <span className="mt-2 flex gap-4 text-xs text-ink-muted sm:hidden">
+                <Tip label={`Refill: ${item.refill ? "Yes" : "No"}`}>
+                  <RefreshCw size={14} strokeWidth={1.5} aria-hidden />
+                  <span>{item.refill ? "Yes" : "No"}</span>
+                </Tip>
+                <Tip label={`Cancel: ${item.cancel ? "Yes" : "No"}`}>
+                  <CircleMinus size={14} strokeWidth={1.5} aria-hidden />
+                  <span>{item.cancel ? "Yes" : "No"}</span>
+                </Tip>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {pages > 1 ? (
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <button type="button" className="fx-btn fx-btn-outline fx-btn-sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+            Previous
+          </button>
+          <span className="text-sm text-ink-muted">
+            {safePage + 1} of {pages}
+          </span>
+          <button type="button" className="fx-btn fx-btn-outline fx-btn-sm" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>
+            Next
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+  return (
+    <>
+    <form action={formAction} className="grid min-w-0 max-w-full grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+      <input type="hidden" name="serviceId" value={service.id} />
+      <div className="hidden lg:block">{catalogue}</div>
+      <div className="lg:hidden">
+        <button type="button" onClick={() => setPicking(true)} className="flex w-full items-center gap-3 rounded-[16px] border border-accent bg-surface px-3 py-3 text-left">
+          <PlatformIcon name={service.platform} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{service.name}</span>
+            <span className="block truncate text-xs text-ink-muted">#{service.providerServiceId} · {formatPence(service.ratePence)} per 1,000</span>
+          </span>
+          <span className="fx-btn fx-btn-outline fx-btn-sm pointer-events-none shrink-0 px-3">Change</span>
+        </button>
+      </div>
+      <aside className="lg:sticky lg:top-6 lg:rounded-[16px] lg:border lg:border-line lg:bg-surface lg:p-4">
+        <h2 className="hidden text-sm font-medium lg:block">Your order</h2>
+        <div className="mt-4 hidden items-center justify-between gap-3 border-b border-line pb-4 lg:flex">
+          <span className="flex min-w-0 items-center gap-2">
+            <PlatformIcon name={service.platform} />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{headings.get(service.id) ?? service.name}</span>
+              <span className="text-xs text-ink-muted">#{service.providerServiceId}</span>
+            </span>
+          </span>
+          <span className="text-right text-sm">
+            <span className="block font-semibold">{formatPence(service.ratePence)}</span>
+            <span className="text-xs text-ink-muted">per 1,000</span>
+          </span>
+        </div>
+        <div className="mt-4">
+          <Fields kind={service.kind} error={state.error} quantity={quantity} setQuantity={setQuantity} presets={presets} ratePence={service.ratePence} min={min} max={max} setMin={setMin} setMax={setMax} posts={posts} oldPosts={oldPosts} setPosts={setPosts} setOldPosts={setOldPosts} />
+        </div>
+        <div className="mt-4 rounded-[16px] border border-line p-4 lg:border-0 lg:p-0">
+          <p className="text-sm">
+            {copy.charge} <span className="font-semibold">{formatPence(charge)}</span>
+          </p>
+          <p className="text-sm text-ink-muted">Balance after {formatPence(Math.max(0, balancePence - charge))}</p>
+        </div>
+        {shortfall > 0 ? <p className="mt-3 text-sm text-danger">You need {formatPence(shortfall)} more to place this order.</p> : null}
+        {state.error ? <p className="mt-3 text-sm text-danger">{errors[state.error] ?? errors.generic}</p> : null}
+        <div className="mt-4">
+          {shortfall > 0 ? (
+            <button type="button" className="fx-btn fx-btn-primary w-full" onClick={() => topUp?.open((shortfall / 100).toFixed(2))}>
+              Add funds
+            </button>
+          ) : (
+            <Submit label={copy.submit} />
+          )}
+        </div>
+        {state.notice === "placed" && state.number ? (
+          <p className="mt-3 text-sm text-accent-text">Order {formatCount(state.number)} is placed.</p>
+        ) : null}
+      </aside>
+    </form>
+    {picking ? (
+      <div className="fixed inset-0 z-[70] lg:hidden">
+        <button type="button" className="absolute inset-0 bg-black/60" aria-label="Close" onClick={() => setPicking(false)} />
+        <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[24px] border border-line bg-bg p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-line-strong" />
+          <div className="min-h-0 flex-1 overflow-y-auto">{catalogue}</div>
+        </div>
+      </div>
+    ) : null}
+    </>
+  );
+}
+
+function billableQuantity(kind: OrderKind | undefined, quantity: number, max: number, posts: number, oldPosts: number) {
+  if (kind === "subscription") {
+    const count = posts + oldPosts;
+    return max * (count > 0 ? count : 1);
+  }
+  return quantity;
+}
+
+function Fields(props: {
+  error?: string;
+  kind: OrderKind;
+  quantity: number;
+  setQuantity: (value: number) => void;
+  presets: number[];
+  ratePence: number;
+  min: number;
+  max: number;
+  setMin: (value: number) => void;
+  setMax: (value: number) => void;
+  posts: number;
+  oldPosts: number;
+  setPosts: (value: number) => void;
+  setOldPosts: (value: number) => void;
+}) {
+  if (props.kind === "subscription") {
+    return (
+      <div className="grid gap-4">
+        <p className="body-sm text-ink-muted">{copy.subscriptionNote}</p>
+        <Field label={copy.username}>
+          <TextInput name="username" required autoComplete="off" invalid={props.error === "link"} aria-invalid={props.error === "link"} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={copy.min}>
+            <TextInput name="min" inputMode="numeric" value={props.min} onChange={(event) => props.setMin(Number(event.target.value))} />
+          </Field>
+          <Field label={copy.max}>
+            <TextInput name="max" inputMode="numeric" value={props.max} onChange={(event) => props.setMax(Number(event.target.value))} />
+          </Field>
+          <Field label={copy.posts}>
+            <TextInput name="posts" inputMode="numeric" value={props.posts} onChange={(event) => props.setPosts(Number(event.target.value))} />
+          </Field>
+          <Field label={copy.oldPosts}>
+            <TextInput name="oldPosts" inputMode="numeric" value={props.oldPosts} onChange={(event) => props.setOldPosts(Number(event.target.value))} />
+          </Field>
+        </div>
+        <Field label={copy.delay}>
+          <select name="delay" className="fx-input w-full" defaultValue="30">
+            {[0, 5, 10, 15, 20, 30, 40, 50, 60, 90, 120, 150, 180, 210, 240, 270, 300, 360, 420, 480, 540, 600].map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {minutes} {copy.minutes}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={copy.expiry} hint={copy.expiryHelp}>
+          <TextInput name="expiry" placeholder="29/11/2026" />
+        </Field>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      <Field label={copy.link} hint={copy.linkHelp}>
+        <TextInput name="link" type="text" required placeholder="https://" autoComplete="off" invalid={props.error === "link"} aria-invalid={props.error === "link"} />
+      </Field>
+      {props.kind === "comments" ? (
+        <Field label={copy.comments} hint={copy.commentsHelp}>
+          <TextArea name="comments" required />
+        </Field>
+      ) : null}
+      {props.kind === "mentions" ? (
+        <Field label={copy.usernames} hint={copy.usernamesHelp}>
+          <TextArea name="usernames" required />
+        </Field>
+      ) : null}
+      {props.kind === "invites" ? (
+        <Field label={copy.groups} hint={copy.groupsHelp}>
+          <TextArea name="groups" required />
+        </Field>
+      ) : null}
+      {props.kind === "comment_likes" ? (
+        <Field label={copy.username}>
+          <TextInput name="username" required />
+        </Field>
+      ) : null}
+      {props.kind === "poll" ? (
+        <Field label={copy.answer}>
+          <TextInput name="answerNumber" required inputMode="numeric" />
+        </Field>
+      ) : null}
+      {props.kind !== "package" && props.kind !== "comments" && props.kind !== "mentions" && props.kind !== "invites" ? (
+        <>
+          <p className="text-sm font-medium lg:hidden">{copy.quantity}</p>
+          <div className="flex flex-wrap gap-2">
+            {props.presets.map((preset) => (
+              <button key={preset} type="button" className={`h-9 rounded-full border px-3 text-sm ${props.quantity === preset ? "border-accent bg-accent text-accent-ink" : "border-line-strong"}`} onClick={() => props.setQuantity(preset)}>
+                {formatCount(preset)}
+              </button>
+            ))}
+          </div>
+          <div className="[&_.fx-label]:max-lg:sr-only">
+            <Field label={copy.custom} hint={`${formatCount(props.min)} to ${formatCount(props.max)}`}>
+              <TextInput name="quantity" inputMode="numeric" value={props.quantity} onChange={(event) => props.setQuantity(Number(event.target.value))} invalid={props.error === "quantity"} aria-invalid={props.error === "quantity"} />
+            </Field>
+          </div>
+          {props.kind === "default" ? (
+            <details className="rounded-[16px] border border-line p-4">
+              <summary className="cursor-pointer text-sm">{copy.drip}</summary>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field label={copy.runs}>
+                  <TextInput name="runs" inputMode="numeric" />
+                </Field>
+                <Field label={copy.interval}>
+                  <TextInput name="interval" inputMode="numeric" />
+                </Field>
+              </div>
+            </details>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}

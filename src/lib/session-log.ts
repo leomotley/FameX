@@ -1,0 +1,44 @@
+import { headers } from "next/headers";
+import { prisma } from "./db";
+import { clientIp } from "./rate-limit";
+
+export function deviceFromAgent(agent: string) {
+  const browser = /Edg\//.test(agent) ? "Edge" : /Chrome\//.test(agent) ? "Chrome" : /Firefox\//.test(agent) ? "Firefox" : /Safari\//.test(agent) ? "Safari" : "Browser";
+  const os = /iPhone|iPad/.test(agent) ? "iPhone" : /Android/.test(agent) ? "Android" : /Mac OS/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
+}
+
+async function locate(ip: string) {
+  if (!ip || ip === "unknown" || /^(127\.|10\.|192\.168\.|::1|0\.0\.0\.0|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) return "This network";
+  try {
+    const response = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(2000) });
+    const data = (await response.json()) as { success?: boolean; city?: string; country?: string };
+    if (!data.success) return "";
+    return [data.city, data.country].filter(Boolean).join(", ");
+  } catch {
+    return "";
+  }
+}
+
+export async function noteSession(sessionId: string, userId: string) {
+  let ip = "";
+  let agent = "";
+  try {
+    const headerStore = await headers();
+    ip = clientIp(headerStore);
+    agent = headerStore.get("user-agent") ?? "";
+  } catch {
+    return;
+  }
+  try {
+    await prisma.session.update({
+      where: { id: sessionId },
+      data: { ipAddress: ip.slice(0, 64), userAgent: agent.slice(0, 300), device: deviceFromAgent(agent), location: await locate(ip) },
+    });
+    const rows = await prisma.session.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { id: true } });
+    const extra = rows.slice(5).map((row) => row.id).filter((id) => id !== sessionId);
+    if (extra.length > 0) await prisma.session.deleteMany({ where: { id: { in: extra } } });
+  } catch {
+    return;
+  }
+}

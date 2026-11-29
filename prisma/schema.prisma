@@ -1,0 +1,360 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String    @id
+  name             String
+  email            String
+  emailVerified    Boolean   @default(false)
+  image            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  twoFactorEnabled Boolean?  @default(false)
+  role             String    @default("customer")
+  balancePence     Int       @default(0)
+  discountBps      Int       @default(0)
+  referralCode     String    @unique
+  emailKey         String?   @unique
+  signupIp         String    @default("")
+  referredById     String?
+  banned           Boolean   @default(false)
+  disabled         Boolean   @default(false)
+  discordId        String?   @unique
+  discordName      String    @default("")
+  sessions         Session[]
+  accounts         Account[]
+  twoFactors       TwoFactor[]
+  referredBy       User?     @relation("Referral", fields: [referredById], references: [id])
+  referrals        User[]    @relation("Referral")
+  orders           Order[]
+  ledger           LedgerEntry[]
+  topUps           TopUp[]
+  tickets          Ticket[]
+  apiKeys          ApiKey[]
+  rewardClaims     RewardClaim[]
+
+  @@unique([email])
+  @@index([referredById])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  location  String   @default("")
+  device    String   @default("")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+
+  @@index([identifier])
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+}
+
+model Setting {
+  id                  String  @id @default("default")
+  supportEmail        String  @default("")
+  registrationOpen    Boolean @default(true)
+  maintenance         Boolean @default(false)
+  ordersOpen          Boolean @default(true)
+  maintenanceMessage  String  @default("")
+  usdToGbpMicros      Int     @default(790000)
+  markupBps           Int     @default(3000)
+  referralEnabled     Boolean @default(true)
+  referralBps         Int     @default(500)
+  discordApplicationId String @default("")
+  discordPublicKey    String @default("")
+  discordBotToken     String @default("")
+  rewardsEnabled      Boolean @default(true)
+  rewardWelcomePence  Int     @default(10)
+  rewardLadder        String  @default("2,3,4,5,8,10,25")
+  rewardMonthlyCapPence Int   @default(100)
+}
+
+model RewardClaim {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day         String
+  streak      Int
+  amountPence Int
+  ip          String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, day])
+  @@index([userId, createdAt])
+}
+
+model DiscordCode {
+  id        String   @id @default(cuid())
+  userId    String
+  codeHash  String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model DiscordOrder {
+  id        String   @id @default(cuid())
+  userId    String
+  serviceId String
+  link      String
+  quantity  Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model CategoryOverride {
+  id           String @id @default(cuid())
+  providerName String @unique
+  displayName  String
+}
+
+model Service {
+  id                    String   @id @default(cuid())
+  providerServiceId     Int      @unique
+  providerName          String
+  providerCategory      String
+  providerRateUsdMicros Int
+  providerMin           Int
+  providerMax           Int
+  providerType          String
+  refill                Boolean  @default(false)
+  cancel                Boolean  @default(false)
+  nameOverride          String?
+  description           String   @default("")
+  enabled               Boolean  @default(true)
+  available             Boolean  @default(true)
+  rateOverridePence     Int?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  orders                Order[]
+
+  @@index([enabled, available])
+  @@index([providerCategory])
+}
+
+model Order {
+  id                   String   @id @default(cuid())
+  number               Int      @unique
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id])
+  serviceId            String
+  service              Service  @relation(fields: [serviceId], references: [id])
+  providerOrderId      String?
+  link                 String   @default("")
+  quantity             Int      @default(0)
+  chargePence          Int
+  providerCostUsdCents Int      @default(0)
+  fxMicros             Int
+  status               String   @default("Pending")
+  startCount           String?
+  remains              String?
+  providerError        String?
+  idempotencyKey       String?  @unique
+  extras               String   @default("")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  completedAt          DateTime?
+  refills              Refill[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model Refill {
+  id               String   @id @default(cuid())
+  orderId          String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  providerRefillId String?
+  status           String   @default("Pending")
+  createdAt        DateTime @default(now())
+}
+
+model PaymentMethod {
+  id              String  @id @default(cuid())
+  name            String
+  instructions    String
+  provider        String  @default("manual")
+  clientId        String  @default("")
+  clientSecret    String  @default("")
+  sandbox         Boolean @default(true)
+  minPence        Int
+  maxPence        Int
+  feeFixedPence   Int     @default(0)
+  feeVariableBps  Int     @default(0)
+  enabled         Boolean @default(true)
+  sortOrder       Int     @default(0)
+  topUps          TopUp[]
+}
+
+model TopUp {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id])
+  methodId     String
+  method       PaymentMethod @relation(fields: [methodId], references: [id])
+  amountPence  Int
+  feePence     Int           @default(0)
+  reference    String
+  status       String        @default("pending")
+  rejectReason String?
+  createdAt    DateTime      @default(now())
+  decidedAt    DateTime?
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+model LedgerEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  amountPence Int
+  reason      String
+  refType     String?
+  refId       String?
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Ticket {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id])
+  subject   String
+  status    String          @default("open")
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  messages  TicketMessage[]
+
+  @@index([status, updatedAt])
+  @@index([userId])
+}
+
+model TicketMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+model ContentBlock {
+  key   String @id
+  value String
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prefix     String
+  hash       String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+}
+
+model OauthClient {
+  id           String   @id @default(cuid())
+  clientId     String   @unique
+  name         String
+  redirectUris String
+  createdAt    DateTime @default(now())
+}
+
+model OauthGrant {
+  id          String   @id @default(cuid())
+  codeHash    String   @unique
+  clientId    String
+  userId      String
+  redirectUri String
+  challenge   String
+  expiresAt   DateTime
+  used        Boolean  @default(false)
+}
+
+model OauthToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  clientId  String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  target    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

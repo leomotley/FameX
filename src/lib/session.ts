@@ -1,0 +1,55 @@
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { auth } from "./auth";
+import { prisma } from "./db";
+
+const VIEW_COOKIE = "fx_view";
+
+export async function getRealUser() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return null;
+  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!user || user.banned) return null;
+  return user;
+}
+
+async function viewedUser(real: { id: string; role: string }) {
+  if (real.role !== "owner") return null;
+  const id = (await cookies()).get(VIEW_COOKIE)?.value;
+  if (!id || id === real.id) return null;
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target || target.banned) return null;
+  return target;
+}
+
+export async function impersonation() {
+  const real = await getRealUser();
+  if (!real) return null;
+  const target = await viewedUser(real);
+  if (!target) return null;
+  return { real, target };
+}
+
+export async function getOptionalUser() {
+  const real = await getRealUser();
+  if (!real) return null;
+  return (await viewedUser(real)) ?? real;
+}
+
+export async function requireUser() {
+  const user = await getOptionalUser();
+  if (!user) {
+    const real = await getRealUser();
+    if (!real) redirect("/sign-in");
+    await auth.api.signOut({ headers: await headers() });
+    redirect("/sign-in");
+  }
+  return user;
+}
+
+export async function requireOwner() {
+  const real = await getRealUser();
+  if (!real) redirect("/sign-in");
+  if (real.role !== "owner" || (await viewedUser(real))) redirect("/dashboard");
+  return real;
+}
