@@ -6,48 +6,71 @@ name: Build and deploy Node.js app to Azure Web App - famex
 on:
   push:
     branches:
-      - 'master'
+      - master
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read #This is required for actions/checkout
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Node.js version
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '26'
+          node-version: "26"
+          cache: npm
 
-      - name: npm install, build, and test
+      - name: Install, generate, and build
         run: |
-          npm install
-          npm run build --if-present
-          npm run test --if-present
+          npm ci
+          npx prisma generate
+          npm run build
+
+      - name: Prepare standalone package
+        run: |
+          mkdir -p .next/standalone/.next
+          cp -r .next/static .next/standalone/.next/static
+          cp -r public .next/standalone/public
+          cp -r prisma .next/standalone/prisma
+          cp -r messages .next/standalone/messages
+          mkdir -p .next/standalone/node_modules
+          cp -r node_modules/.prisma .next/standalone/node_modules/.prisma
+          cp -r node_modules/@prisma .next/standalone/node_modules/@prisma
+          cp -r node_modules/prisma .next/standalone/node_modules/prisma
+          cp package.json .next/standalone/package.json
+          printf '%s\n' \
+            '#!/bin/bash' \
+            'set -euo pipefail' \
+            'mkdir -p /home/data' \
+            'export DATABASE_URL="${DATABASE_URL:-file:/home/data/prod.db}"' \
+            'export PORT="${PORT:-8080}"' \
+            'npx prisma migrate deploy' \
+            'exec node server.js' > .next/standalone/startup.sh
+          chmod +x .next/standalone/startup.sh
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: node-app
-          path: .
+          path: .next/standalone
 
   deploy:
     runs-on: ubuntu-latest
     needs: build
     permissions:
-      id-token: write #This is required for requesting the JWT
-      contents: read #This is required for actions/checkout
+      id-token: write
+      contents: read
 
     steps:
       - name: Download artifact from build job
         uses: actions/download-artifact@v4
         with:
           name: node-app
-      
+
       - name: Login to Azure
         uses: azure/login@v2
         with:
@@ -55,11 +78,10 @@ jobs:
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_58F3B94C4C5249F3B1F5689AB876169A }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_794FD5324C654FB2A8BAAB16A64AB8C7 }}
 
-      - name: 'Deploy to Azure Web App'
+      - name: Deploy to Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
         with:
-          app-name: 'famex'
-          slot-name: 'Production'
+          app-name: famex
+          slot-name: Production
           package: .
-          
