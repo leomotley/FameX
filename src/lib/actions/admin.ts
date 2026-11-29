@@ -287,7 +287,7 @@ export async function savePaymentMethodAction(formData: FormData) {
   revalidatePath("/funds");
 }
 
-export async function testPaypalAction(_state: { error?: string; notice?: string }, formData: FormData) {
+export async function testPaypalAction(_state: { error?: string; notice?: string }, formData: FormData): Promise<{ error?: string; notice?: string }> {
   await requireOwner();
   const id = String(formData.get("id") ?? "");
   const method = id ? await prisma.paymentMethod.findUnique({ where: { id } }) : null;
@@ -312,7 +312,7 @@ export async function setPaymentMethodEnabledAction(formData: FormData) {
   revalidatePath("/funds");
 }
 
-export async function deletePaymentMethodAction(_state: { error?: string }, formData: FormData) {
+export async function deletePaymentMethodAction(_state: { error?: string }, formData: FormData): Promise<{ error?: string }> {
   const owner = await requireOwner();
   const id = String(formData.get("id") ?? "");
   const method = await prisma.paymentMethod.findUnique({ where: { id } });
