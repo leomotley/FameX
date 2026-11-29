@@ -36,6 +36,7 @@ jobs:
           cp -r .next/static .next/standalone/.next/static
           cp -r public .next/standalone/public
           cp -r prisma .next/standalone/prisma
+          rm -f .next/standalone/prisma/sqlite-export.json .next/standalone/prisma/dev.db*
           cp -r messages .next/standalone/messages
           mkdir -p .next/standalone/node_modules/@prisma
           cp -r node_modules/.prisma .next/standalone/node_modules/.prisma
