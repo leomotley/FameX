@@ -45,18 +45,22 @@ jobs:
           printf '%s\n' \
             '#!/bin/bash' \
             'set -euo pipefail' \
+            'cd /home/site/wwwroot' \
             'mkdir -p /home/data' \
             'export DATABASE_URL="${DATABASE_URL:-file:/home/data/prod.db}"' \
             'export PORT="${PORT:-8080}"' \
-            'npx prisma migrate deploy' \
+            'export HOSTNAME=0.0.0.0' \
+            'node ./node_modules/prisma/build/index.js migrate deploy' \
             'exec node server.js' > .next/standalone/startup.sh
           chmod +x .next/standalone/startup.sh
+          cd .next/standalone
+          zip -r "$GITHUB_WORKSPACE/release.zip" .
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: node-app
-          path: .next/standalone
+          path: release.zip
 
   deploy:
     runs-on: ubuntu-latest
@@ -84,4 +88,4 @@ jobs:
         with:
           app-name: famex
           slot-name: Production
-          package: .
+          package: release.zip
