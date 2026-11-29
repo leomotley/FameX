@@ -42,17 +42,7 @@ jobs:
           cp -r node_modules/@prisma .next/standalone/node_modules/@prisma
           cp -r node_modules/prisma .next/standalone/node_modules/prisma
           cp package.json .next/standalone/package.json
-          printf '%s\n' \
-            '#!/bin/bash' \
-            'set -euo pipefail' \
-            'cd /home/site/wwwroot' \
-            'mkdir -p /home/data' \
-            'export DATABASE_URL="${DATABASE_URL:-file:/home/data/prod.db}"' \
-            'export PORT="${PORT:-8080}"' \
-            'export HOSTNAME=0.0.0.0' \
-            'node ./node_modules/prisma/build/index.js migrate deploy' \
-            'exec node server.js' > .next/standalone/startup.sh
-          chmod +x .next/standalone/startup.sh
+          cp scripts/azure-boot.js .next/standalone/boot.js
           cd .next/standalone
           zip -r "$GITHUB_WORKSPACE/release.zip" .
 
