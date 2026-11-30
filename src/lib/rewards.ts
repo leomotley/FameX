@@ -163,6 +163,8 @@ export async function setNextRewardDay(userId: string, dayNumber: number) {
 export async function claimReward(userId: string) {
   const settings = await getSettings();
   if (!settings.rewardsEnabled) return { ok: false as const, reason: "off" as const };
+  const linked = await prisma.user.findUnique({ where: { id: userId }, select: { discordId: true } });
+  if (!linked?.discordId) return { ok: false as const, reason: "discord" as const };
   const ladder = rewardLadder(settings.rewardLadder);
   const day = londonDay();
   const ip = await requestIp();

@@ -72,8 +72,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       reward={reward.line}
       account={{ name: user.name, email: user.email, image }}
     >
-      <div id="content" className={viewing ? "pt-14" : undefined}>
-        {viewing ? <ImpersonationBar name={viewing.target.name} /> : null}
+      <div id="content">
         <RewardMoments
           welcomePence={welcome.granted ? welcome.amountPence : 0}
           finished={finished.map((order) => ({
@@ -82,6 +81,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             updatedAt: order.updatedAt.toISOString(),
           }))}
         />
+        {viewing ? <ImpersonationBar name={viewing.target.name} /> : null}
         {askDiscord ? <DiscordJoinPrompt inviteUrl={inviteUrl} welcomePence={settings.rewardWelcomePence} /> : null}
         {!closed && !settings.ordersOpen && !isStaff(user.role) ? <p className="mb-6 text-sm text-ink-muted">Ordering is paused.</p> : null}
         <LoyaltyProvider value={loyalty}>

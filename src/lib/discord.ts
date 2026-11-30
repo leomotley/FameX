@@ -346,6 +346,7 @@ async function daily(actor: DiscordUser, origin: string) {
   if (!user) return connectPrompt(origin);
   if (user.banned) return message("This FameX account is closed.");
   const result = await claimReward(user.id);
+  if (!result.ok && result.reason === "discord") return connectPrompt(origin);
   if (!result.ok && result.reason === "cap") return message("This month's reward limit is used.");
   if (!result.ok && result.reason === "off") return message("Daily rewards are turned off.");
   if (!result.ok && result.reason === "claimed" && "balancePence" in result) {

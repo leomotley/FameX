@@ -7,6 +7,7 @@ import { RewardCard } from "@/components/reward-card";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { PlatformIcon } from "@/components/platform-icon";
 import { formatCompactDate, formatCount, formatPence } from "@/lib/format";
+import { famexInviteUrl } from "@/lib/discord-join";
 import { loyaltyFor } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
 import { rewardState } from "@/lib/rewards";
@@ -19,7 +20,8 @@ export default async function DashboardPage() {
   month.setDate(1);
   month.setHours(0, 0, 0, 0);
   const open = ["Pending", "Queued", "Sending", "In progress", "Processing"];
-  const [t, ordersT, reward, orders, inProgress, completed, spent, loyalty] = await Promise.all([
+  const discordLinked = Boolean(user.discordId);
+  const [t, ordersT, reward, orders, inProgress, completed, spent, loyalty, inviteUrl] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("orders"),
     rewardState(user.id),
@@ -28,6 +30,7 @@ export default async function DashboardPage() {
     prisma.order.count({ where: { userId: user.id, status: { in: ["Completed", "Partial"] } } }),
     prisma.order.aggregate({ where: { userId: user.id, createdAt: { gte: month }, status: { notIn: ["Canceled", "Cancelled", "Refunded", "Failed"] } }, _sum: { chargePence: true } }),
     loyaltyFor(user.id),
+    discordLinked ? Promise.resolve("") : famexInviteUrl(),
   ]);
   const balance = user.balancePence;
   return (
@@ -47,7 +50,16 @@ export default async function DashboardPage() {
           </div>
         </article>
         {reward.enabled ? (
-          <RewardCard claimed={reward.claimed} capped={reward.capped} displayDay={reward.displayDay} amountPence={reward.amountPence} tomorrowAmount={reward.tomorrowAmount} marks={reward.marks} />
+          <RewardCard
+            claimed={reward.claimed}
+            capped={reward.capped}
+            displayDay={reward.displayDay}
+            amountPence={reward.amountPence}
+            tomorrowAmount={reward.tomorrowAmount}
+            marks={reward.marks}
+            discordLinked={discordLinked}
+            inviteUrl={inviteUrl}
+          />
         ) : null}
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-4">

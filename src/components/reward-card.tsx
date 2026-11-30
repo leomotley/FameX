@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { claimRewardAction } from "@/lib/actions/rewards";
 import { formatPence } from "@/lib/format";
 import { playClaim } from "./claim-fx";
+import { DiscordJoinPrompt } from "./discord-join-prompt";
 import { toast } from "./toast";
 
 export function RewardCard({
@@ -13,6 +14,8 @@ export function RewardCard({
   amountPence,
   tomorrowAmount,
   marks,
+  discordLinked,
+  inviteUrl = "",
 }: {
   claimed: boolean;
   capped: boolean;
@@ -20,9 +23,12 @@ export function RewardCard({
   amountPence: number;
   tomorrowAmount: number;
   marks: boolean[];
+  discordLinked: boolean;
+  inviteUrl?: string;
 }) {
   const [pending, start] = useTransition();
   const [done, setDone] = useState(claimed);
+  const [askDiscord, setAskDiscord] = useState(false);
   return (
     <article className="rounded-[16px] border border-line bg-surface p-5">
       <div className="flex items-center justify-between gap-3">
@@ -45,6 +51,10 @@ export function RewardCard({
           className="fx-btn fx-btn-primary mt-4 w-full"
           disabled={pending}
           onClick={() => {
+            if (!discordLinked) {
+              setAskDiscord(true);
+              return;
+            }
             start(async () => {
               const result = await claimRewardAction();
               if (result.ok) {
@@ -52,7 +62,8 @@ export function RewardCard({
                 playClaim();
                 window.dispatchEvent(new CustomEvent("famex-balance", { detail: result.balancePence }));
                 toast(`Claimed. Your balance is ${formatPence(result.balancePence)}.`);
-              } else if (result.reason === "cap") toast("This month's reward limit is used.");
+              } else if (result.reason === "discord") setAskDiscord(true);
+              else if (result.reason === "cap") toast("This month's reward limit is used.");
               else if (result.reason === "claimed") toast("Today's reward is already claimed.");
             });
           }}
@@ -60,6 +71,7 @@ export function RewardCard({
           Claim {formatPence(amountPence)}
         </button>
       ) : null}
+      {askDiscord ? <DiscordJoinPrompt inviteUrl={inviteUrl} variant="daily" onClose={() => setAskDiscord(false)} /> : null}
     </article>
   );
 }
