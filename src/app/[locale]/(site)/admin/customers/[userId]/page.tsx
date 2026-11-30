@@ -1,18 +1,22 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Ban, LogOut, Package, PackageX, RotateCcw, ShieldCheck, Undo2 } from "lucide-react";
+import { Ban, ChevronLeft, Package, PackageX, RotateCcw, Undo2 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ImpersonateDialog } from "@/components/impersonate-dialog";
 import { IconButton } from "@/components/icon-button";
 import { customerOrderAction, removeRewardClaimAction, revokeSessionAction, setRewardDayAction, setUserAccessAction, updateCustomerAction } from "@/lib/actions/admin";
 import { BalanceAdjust } from "@/components/admin/balance-adjust";
+import { ConfirmSuspendButton } from "@/components/admin/confirm-access";
+import { CopyValue } from "@/components/admin/copy-value";
+import { FilterTabs } from "@/components/admin/filter-tabs";
 import { RefundButton } from "@/components/admin/refund-button";
-import { avatarFor } from "@/lib/avatars";
 import { SectionPager } from "@/components/admin/section-pager";
-import { LedgerList } from "@/components/ledger-list";
+import { StatStrip } from "@/components/admin/stat-strip";
+import { StatusPill } from "@/components/admin/status-pill";
+import { avatarFor } from "@/lib/avatars";
 import { PAGE_SIZE } from "@/lib/admin-list";
 import { catalogueCopy } from "@/lib/catalogue-name";
-import { bpsToPercent, formatDateTime, formatPence } from "@/lib/format";
+import { bpsToPercent, formatDateTime, formatPence, formatShortDate } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
 import { prisma } from "@/lib/db";
 import { placeFromIp } from "@/lib/session-log";
@@ -46,14 +50,19 @@ function pageOf(value?: string) {
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
-function sectionHref(userId: string, current: Record<string, string | undefined>, key: string, page: number) {
+function sectionHref(userId: string, current: Record<string, string | undefined>, key: string, page: number, tab: string) {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(current)) {
-    if (value && name !== key) search.set(name, value);
+    if (value && name !== key && name !== "tab") search.set(name, value);
   }
+  if (tab && tab !== "overview") search.set("tab", tab);
   if (page > 1) search.set(key, String(page));
   const query = search.toString();
   return query ? `/admin/customers/${userId}?${query}` : `/admin/customers/${userId}`;
+}
+
+function tabHref(userId: string, tab: string) {
+  return tab === "overview" ? `/admin/customers/${userId}` : `/admin/customers/${userId}?tab=${tab}`;
 }
 
 export default async function CustomerPage({
@@ -61,17 +70,18 @@ export default async function CustomerPage({
   searchParams,
 }: {
   params: Promise<{ userId: string }>;
-  searchParams: Promise<{ lp?: string; lq?: string; op?: string; sp?: string; rp?: string }>;
+  searchParams: Promise<{ tab?: string; lp?: string; lq?: string; op?: string; sp?: string; rp?: string }>;
 }) {
   const { userId } = await params;
   const query = await searchParams;
+  const tab = ["overview", "orders", "ledger", "rewards", "sessions"].includes(query.tab ?? "") ? (query.tab ?? "overview") : "overview";
   const ledgerQuery = query.lq?.trim() ?? "";
   const ledgerPage = pageOf(query.lp);
   const ledgerFilter = await ledgerWhere(userId, ledgerQuery);
   const orderPage = pageOf(query.op);
   const sessionPage = pageOf(query.sp);
   const rewardPage = pageOf(query.rp);
-  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, twoFactorRows, credential] = await Promise.all([
+  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, twoFactorRows, credential, spent] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId } }),
     getTranslations("orders"),
     prisma.ledgerEntry.findMany({ where: ledgerFilter, orderBy: { createdAt: "desc" }, skip: (ledgerPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
@@ -84,239 +94,347 @@ export default async function CustomerPage({
     prisma.rewardClaim.count({ where: { userId } }),
     prisma.twoFactor.findMany({ where: { userId }, orderBy: { id: "asc" } }),
     prisma.account.findFirst({ where: { userId, providerId: "credential" }, select: { id: true, createdAt: true, updatedAt: true, password: true } }),
+    prisma.order.aggregate({ where: { userId, status: { notIn: ["Refunded", "Failed", "Cancelled"] } }, _sum: { chargePence: true } }),
   ]);
   if (!user) notFound();
   const signupPlace = await placeFromIp(user.signupIp || "");
-  const latestSession = sessions[0];
   const twoFactorOn = Boolean(user.twoFactorEnabled);
   const twoFactorLocked = twoFactorRows.some((row) => row.lockedUntil && row.lockedUntil > new Date());
-  const passwordKind = credential?.password?.startsWith("$argon2")
-    ? "Legacy Argon2"
-    : credential?.password
-      ? "Modern"
-      : "None";
-  const meta = [
-    ["Role", user.role],
-    ["Signed up", formatDateTime(user.createdAt)],
-    ["Sign-up IP", user.signupIp || "Not recorded"],
-    ["Sign-up place", signupPlace.label || (user.signupIp ? "Unknown" : "Not recorded")],
-    ["Country", signupPlace.country || (user.signupIp ? "Unknown" : "Not recorded")],
-    ["Email verified", user.emailVerified ? "Yes" : "No"],
-    ["Two-factor", twoFactorOn ? (twoFactorLocked ? "On · locked" : "On") : "Off"],
-    ["Authenticator keys", String(twoFactorRows.length)],
-    ["Password", passwordKind],
-    ["Discord", user.discordName || user.discordId || "Not connected"],
-    ["Referral code", user.referralCode],
-    ["Discount", `${bpsToPercent(user.discountBps)}%`],
-    ["Sign-in", user.banned ? "Blocked" : "Allowed"],
-    ["Orders", user.disabled ? "Off" : "Allowed"],
-    ["Latest session", latestSession ? formatDateTime(latestSession.createdAt) : "None"],
-    ["Latest location", latestSession?.location || latestSession?.ipAddress || "None"],
-    ["Updated", formatDateTime(user.updatedAt)],
-  ] as const;
+  const passwordKind = credential?.password?.startsWith("$argon2") ? "Legacy Argon2" : credential?.password ? "Modern" : "None";
+  const suspended = user.banned || user.disabled;
   const ledgerRows = await ledgerViews(ledger, "admin");
   const back = `/admin/customers/${user.id}`;
+  const avatar = user.image || avatarFor(user.id);
+
   return (
     <section>
-      <Link href="/admin/customers" className="text-sm text-ink-muted">
+      <Link href="/admin/customers" className="inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink">
+        <ChevronLeft size={16} strokeWidth={1.5} />
         Customers
       </Link>
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <img src={user.image || avatarFor(user.id)} alt="" className="size-12 rounded-lg" />
+          <img src={avatar} alt="" className="size-14 rounded-[14px]" />
           <div>
-          <h1 className="h1">{user.name}</h1>
-          <p className="mt-2 text-ink-muted">{user.email}</p>
-          <p className="stat mt-4">{formatPence(user.balancePence)}</p>
+            <h1 className="h1">{user.name}</h1>
+            <p className="mt-1 text-ink-muted">{user.email}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <StatusPill>{user.role === "owner" ? "Owner" : "Customer"}</StatusPill>
+              <StatusPill tone={user.emailVerified ? "success" : "danger"}>{user.emailVerified ? "Verified" : "Unverified"}</StatusPill>
+              <StatusPill>{twoFactorOn ? (twoFactorLocked ? "2FA locked" : "2FA on") : "2FA off"}</StatusPill>
+              <StatusPill tone={suspended ? "danger" : "accent"}>{suspended ? "Suspended" : "Active"}</StatusPill>
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <AccessButton userId={user.id} field="banned" on={user.banned} onLabel="Allow sign-in" offLabel="Block sign-in" onIcon={<ShieldCheck size={16} strokeWidth={1.5} />} offIcon={<Ban size={16} strokeWidth={1.5} />} />
-          <AccessButton userId={user.id} field="disabled" on={user.disabled} onLabel="Allow orders" offLabel="Turn orders off" onIcon={<Package size={16} strokeWidth={1.5} />} offIcon={<PackageX size={16} strokeWidth={1.5} />} />
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="#adjust-balance" className="fx-btn fx-btn-primary">
+            Adjust balance
+          </a>
+          <ConfirmSuspendButton userId={user.id} banned={user.banned} />
+          <form action={setUserAccessAction}>
+            <input type="hidden" name="userId" value={user.id} />
+            <input type="hidden" name="field" value="disabled" />
+            <input type="hidden" name="value" value={user.disabled ? "0" : "1"} />
+            <IconButton label={user.disabled ? "Allow orders" : "Turn orders off"}>
+              {user.disabled ? <Package size={16} strokeWidth={1.5} /> : <PackageX size={16} strokeWidth={1.5} />}
+            </IconButton>
+          </form>
           <ImpersonateDialog userId={user.id} name={user.name} label="View as user" confirm="View account" cancel="Cancel" returnTo={back} />
         </div>
       </div>
-      <h2 className="h2 mt-10">Account</h2>
-      <dl className="mt-4 grid gap-3">
-        {meta.map(([label, value]) => (
-          <div key={label} className="grid gap-1 border-b border-line py-3 sm:grid-cols-[10rem_1fr]">
-            <dt className="text-sm text-ink-muted">{label}</dt>
-            <dd className="break-all">{value}</dd>
+
+      <StatStrip
+        items={[
+          { label: "Balance", value: formatPence(user.balancePence), mono: true },
+          { label: "Orders", value: String(orderTotal) },
+          { label: "Total spent", value: formatPence(spent._sum.chargePence ?? 0), mono: true },
+          { label: "Discount", value: `${bpsToPercent(user.discountBps)}%` },
+          { label: "Joined", value: formatShortDate(user.createdAt) },
+        ]}
+      />
+
+      <FilterTabs
+        current={tab}
+        items={[
+          { value: "overview", label: "Overview", href: tabHref(user.id, "overview") },
+          { value: "orders", label: "Orders", count: orderTotal, href: tabHref(user.id, "orders") },
+          { value: "ledger", label: "Ledger", count: ledgerTotal, href: tabHref(user.id, "ledger") },
+          { value: "rewards", label: "Rewards", count: rewardTotal, href: tabHref(user.id, "rewards") },
+          { value: "sessions", label: "Sessions", count: sessionTotal, href: tabHref(user.id, "sessions") },
+        ]}
+      />
+
+      {tab === "overview" ? (
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
+          <div className="grid gap-4">
+            <MetaCard title="Account">
+              <MetaRow label="Role" value={user.role === "owner" ? "Owner" : "Customer"} />
+              <MetaRow
+                label="Email"
+                value={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    {user.email}
+                    <StatusPill tone={user.emailVerified ? "success" : "danger"}>{user.emailVerified ? "Verified" : "Unverified"}</StatusPill>
+                  </span>
+                }
+              />
+              <MetaRow label="Two-factor" value={twoFactorOn ? (twoFactorLocked ? "On · locked" : "On") : "Off"} />
+              <MetaRow label="Authenticator keys" value={String(twoFactorRows.length)} />
+              <MetaRow label="Password" value={passwordKind} />
+              <MetaRow label="Discord" value={user.discordName || user.discordId || "Not connected"} />
+              <MetaRow label="Referral code" value={<CopyValue value={user.referralCode} label="Copy referral code" />} />
+            </MetaCard>
+            <MetaCard title="Sign-up">
+              <MetaRow label="Date" value={formatDateTime(user.createdAt)} />
+              <MetaRow label="IP address" value={user.signupIp ? <CopyValue value={user.signupIp} label="Copy IP" /> : "Not recorded"} />
+              <MetaRow label="Place" value={signupPlace.label || (user.signupIp ? "Unknown" : "Not recorded")} />
+              <MetaRow label="Country" value={signupPlace.country || (user.signupIp ? "Unknown" : "Not recorded")} />
+            </MetaCard>
           </div>
-        ))}
-      </dl>
-      <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">
-      <form action={updateCustomerAction} className="grid gap-3 rounded-[16px] border border-line bg-surface p-4">
-        <input type="hidden" name="userId" value={user.id} />
-        <h2 className="h3">Discount</h2>
-        <div className="flex items-end gap-2">
-          <label className="fx-field">
-            <span className="fx-label">Percent</span>
-            <input className="fx-input w-28" name="discount" defaultValue={bpsToPercent(user.discountBps)} />
-          </label>
-          <button className="fx-btn fx-btn-outline">Save</button>
+          <div className="grid gap-4">
+            <div id="adjust-balance">
+              <BalanceAdjust userId={user.id} balancePence={user.balancePence} userName={user.name} userEmail={user.email} userImage={avatar} />
+            </div>
+            <form action={updateCustomerAction} className="grid gap-3 rounded-[16px] border border-line bg-surface p-4">
+              <input type="hidden" name="userId" value={user.id} />
+              <h2 className="h3">Discount</h2>
+              <label className="fx-field">
+                <span className="fx-label">Percent</span>
+                <input className="fx-input" name="discount" defaultValue={bpsToPercent(user.discountBps)} placeholder="% 0" />
+              </label>
+              <button className="fx-btn fx-btn-outline">Save</button>
+            </form>
+            <form action={setRewardDayAction} className="grid gap-3 rounded-[16px] border border-line bg-surface p-4">
+              <input type="hidden" name="userId" value={user.id} />
+              <h2 className="h3">Rewards</h2>
+              <label className="fx-field">
+                <span className="fx-label">Next claim day</span>
+                <input className="fx-input" name="day" type="number" min={1} max={7} defaultValue={1} required />
+              </label>
+              <button className="fx-btn fx-btn-outline">Save</button>
+              <p className="text-sm text-ink-muted">Daily amounts are set in Settings.</p>
+            </form>
+          </div>
         </div>
-      </form>
-      <BalanceAdjust userId={user.id} />
-      </div>
-      <h2 className="h2 mt-12">Rewards</h2>
-      <form action={setRewardDayAction} className="mt-4 flex items-end gap-2">
-        <input type="hidden" name="userId" value={user.id} />
-        <label className="fx-field">
-          <span className="fx-label">Next claim day</span>
-          <input className="fx-input w-28" name="day" type="number" min={1} max={7} defaultValue={1} required />
-        </label>
-        <button className="fx-btn fx-btn-outline">Save</button>
-      </form>
-      <p className="mt-2 text-sm text-ink-muted">The amounts for each day are set in Admin settings, under Rewards.</p>
-      <div className="mt-4 flex justify-end">
-        <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=rewards`}>
-          Export
-        </a>
-      </div>
-      {rewards.length === 0 ? <p className="mt-3 text-ink-muted">No claims yet.</p> : null}
-      <div className="mt-3 grid gap-2">
-        {rewards.map((claim) => (
-          <article key={claim.id} className="flex items-center justify-between gap-3 rounded-[16px] border border-line bg-surface px-4 py-3">
-            <div>
-              <p>{claim.day === "welcome" ? "Welcome credit" : `Day ${claim.streak}`}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                {claim.day === "welcome" ? "Added when the account was created" : claim.day} · {formatPence(claim.amountPence)} · {formatDateTime(claim.createdAt)}
-              </p>
-            </div>
-            <form action={removeRewardClaimAction}>
-              <input type="hidden" name="id" value={claim.id} />
-              <IconButton label="Remove claim">
-                <Undo2 size={16} strokeWidth={1.5} />
-              </IconButton>
+      ) : null}
+
+      {tab === "orders" ? (
+        <div className="mt-6">
+          <div className="mb-4 flex justify-end">
+            <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=orders`}>
+              Export
+            </a>
+          </div>
+          {orders.length === 0 ? <p className="text-ink-muted">No orders yet.</p> : null}
+          <div className="overflow-x-auto rounded-[16px] border border-line">
+            <table className="w-full min-w-[48rem] text-left text-sm">
+              <thead className="border-b border-line bg-surface text-ink-muted">
+                <tr>
+                  <th className="px-3 py-3 font-medium">Number</th>
+                  <th className="px-3 py-3 font-medium">Service</th>
+                  <th className="px-3 py-3 font-medium">Status</th>
+                  <th className="px-3 py-3 font-medium text-right">Charge</th>
+                  <th className="px-3 py-3 font-medium">Date</th>
+                  <th className="px-3 py-3 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => {
+                  const canRefund = order.status !== "Refunded" && order.status !== "Failed";
+                  const canRefill = Boolean(order.providerOrderId && order.service.refill && (order.status === "Completed" || order.status === "Partial"));
+                  const canCancel = !closed.has(order.status) && (order.status === "Queued" || order.status === "Sending" || Boolean(order.providerOrderId && order.service.cancel));
+                  return (
+                    <tr key={order.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+                      <td className="px-3 py-3 tabular-nums">
+                        <Link href={`/admin/orders/${order.id}`} className="text-ink">
+                          #{order.number}
+                        </Link>
+                      </td>
+                      <td className="max-w-[16rem] truncate px-3 py-3">{catalogueCopy(order.service.nameOverride || order.service.providerName).name}</td>
+                      <td className="px-3 py-3">{statusLabel(order.status, ordersT)}</td>
+                      <td className="px-3 py-3 text-right">
+                        <span className="figure">{formatPence(order.chargePence)}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatDateTime(order.createdAt)}</td>
+                      <td className="px-3 py-3">
+                        <div className="flex justify-end gap-1">
+                          {canRefill ? (
+                            <form action={customerOrderAction}>
+                              <input type="hidden" name="id" value={order.id} />
+                              <input type="hidden" name="intent" value="refill" />
+                              <IconButton label="Request refill">
+                                <RotateCcw size={16} strokeWidth={1.5} />
+                              </IconButton>
+                            </form>
+                          ) : null}
+                          {canCancel ? (
+                            <form action={customerOrderAction}>
+                              <input type="hidden" name="id" value={order.id} />
+                              <input type="hidden" name="intent" value="cancel" />
+                              <IconButton label="Cancel order">
+                                <Ban size={16} strokeWidth={1.5} />
+                              </IconButton>
+                            </form>
+                          ) : null}
+                          {canRefund ? <RefundButton id={order.id} /> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <SectionPager page={orderPage} total={orderTotal} prev={orderPage > 1 ? sectionHref(user.id, query, "op", orderPage - 1, tab) : undefined} next={orderPage * PAGE_SIZE < orderTotal ? sectionHref(user.id, query, "op", orderPage + 1, tab) : undefined} />
+        </div>
+      ) : null}
+
+      {tab === "ledger" ? (
+        <div className="mt-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <form action={`/admin/customers/${user.id}`} className="flex min-w-[16rem] flex-1 gap-2">
+              <input type="hidden" name="tab" value="ledger" />
+              <input className="fx-input" name="lq" defaultValue={ledgerQuery} placeholder="Search the ledger" aria-label="Search the ledger" />
+              <button className="fx-btn fx-btn-outline shrink-0">Search</button>
             </form>
-          </article>
-        ))}
-      </div>
-      <SectionPager page={rewardPage} total={rewardTotal} prev={rewardPage > 1 ? sectionHref(user.id, query, "rp", rewardPage - 1) : undefined} next={rewardPage * PAGE_SIZE < rewardTotal ? sectionHref(user.id, query, "rp", rewardPage + 1) : undefined} />
-      <div className="mt-12 flex items-end justify-between gap-3">
-        <h2 className="h2">Ledger</h2>
-        <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=ledger`}>
-          Export
-        </a>
-      </div>
-      <form action={`/admin/customers/${user.id}`} className="mt-4 flex gap-2">
-        {Object.entries(query)
-          .filter(([name, value]) => value && name !== "lq" && name !== "lp")
-          .map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-        <input className="fx-input" name="lq" defaultValue={ledgerQuery} placeholder="Search the ledger" aria-label="Search the ledger" />
-        <button className="fx-btn fx-btn-outline shrink-0">Search</button>
-      </form>
-      <LedgerList entries={ledgerRows} empty={ledgerQuery ? "Nothing in the ledger matches that search." : "No balance activity yet."} />
-      <SectionPager page={ledgerPage} total={ledgerTotal} prev={ledgerPage > 1 ? sectionHref(user.id, query, "lp", ledgerPage - 1) : undefined} next={ledgerPage * PAGE_SIZE < ledgerTotal ? sectionHref(user.id, query, "lp", ledgerPage + 1) : undefined} />
-      <div className="mt-12 flex items-end justify-between gap-3">
-        <h2 className="h2">Sessions</h2>
-        <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=sessions`}>
-          Export
-        </a>
-      </div>
-      {sessions.length === 0 ? <p className="mt-3 text-ink-muted">No active sessions.</p> : null}
-      <div className="mt-4 grid gap-2">
-        {sessions.map((session) => (
-          <article key={session.id} className="flex items-center justify-between gap-3 rounded-[16px] border border-line bg-surface px-4 py-3">
-            <div className="min-w-0">
-              <p>{session.device || "Unknown device"}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                {[session.location, session.ipAddress].filter(Boolean).join(" · ") || "Location unavailable"} · {formatDateTime(session.createdAt)}
-              </p>
-            </div>
-            <form action={revokeSessionAction}>
-              <input type="hidden" name="id" value={session.id} />
-              <IconButton label="Revoke session">
-                <LogOut size={16} strokeWidth={1.5} />
-              </IconButton>
-            </form>
-          </article>
-        ))}
-      </div>
-      <SectionPager page={sessionPage} total={sessionTotal} prev={sessionPage > 1 ? sectionHref(user.id, query, "sp", sessionPage - 1) : undefined} next={sessionPage * PAGE_SIZE < sessionTotal ? sectionHref(user.id, query, "sp", sessionPage + 1) : undefined} />
-      <div className="mt-12 flex items-end justify-between gap-3">
-        <h2 className="h2">Orders</h2>
-        <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=orders`}>
-          Export
-        </a>
-      </div>
-      {orders.length === 0 ? <p className="mt-3 text-ink-muted">No orders yet.</p> : null}
-      <div className="mt-4 grid gap-2">
-        {orders.map((order) => {
-          const canRefund = order.status !== "Refunded" && order.status !== "Failed";
-          const canRefill = Boolean(order.providerOrderId && order.service.refill && (order.status === "Completed" || order.status === "Partial"));
-          const canCancel = !closed.has(order.status) && (order.status === "Queued" || order.status === "Sending" || Boolean(order.providerOrderId && order.service.cancel));
-          return (
-            <article key={order.id} className="flex items-center justify-between gap-3 rounded-[16px] border border-line bg-surface px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate">
-                  <Link href={`/admin/orders/${order.id}`} className="text-ink">
-                    {catalogueCopy(order.service.nameOverride || order.service.providerName).name}{" "}
-                    <span className="figure text-ink-muted">#{order.service.providerServiceId}</span>
-                  </Link>
-                </p>
-                <p className="mt-1 truncate text-sm text-ink-muted">
-                  {order.number} · {statusLabel(order.status, ordersT)} · {formatDateTime(order.createdAt)}
-                </p>
-                <p className="mt-1 truncate text-sm text-ink-muted">{order.link}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="figure">{formatPence(order.chargePence)}</span>
-                {canRefill ? (
-                  <form action={customerOrderAction}>
-                    <input type="hidden" name="id" value={order.id} />
-                    <input type="hidden" name="intent" value="refill" />
-                    <IconButton label="Request refill">
-                      <RotateCcw size={16} strokeWidth={1.5} />
-                    </IconButton>
-                  </form>
-                ) : null}
-                {canCancel ? (
-                  <form action={customerOrderAction}>
-                    <input type="hidden" name="id" value={order.id} />
-                    <input type="hidden" name="intent" value="cancel" />
-                    <IconButton label="Cancel order">
-                      <Ban size={16} strokeWidth={1.5} />
-                    </IconButton>
-                  </form>
-                ) : null}
-                {canRefund ? <RefundButton id={order.id} /> : null}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <SectionPager page={orderPage} total={orderTotal} prev={orderPage > 1 ? sectionHref(user.id, query, "op", orderPage - 1) : undefined} next={orderPage * PAGE_SIZE < orderTotal ? sectionHref(user.id, query, "op", orderPage + 1) : undefined} />
+            <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=ledger`}>
+              Export
+            </a>
+          </div>
+          <div className="overflow-x-auto rounded-[16px] border border-line">
+            <table className="w-full min-w-[40rem] text-left text-sm">
+              <thead className="border-b border-line bg-surface text-ink-muted">
+                <tr>
+                  <th className="px-3 py-3 font-medium">Entry</th>
+                  <th className="px-3 py-3 font-medium">Date</th>
+                  <th className="px-3 py-3 font-medium text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledgerRows.map((entry) => (
+                  <tr key={entry.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+                    <td className="px-3 py-3">
+                      <p className="font-medium">{entry.title}</p>
+                      {entry.detail ? <p className="mt-0.5 text-xs text-ink-muted">{entry.detail}</p> : null}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatDateTime(entry.createdAt)}</td>
+                    <td className={`px-3 py-3 text-right figure ${entry.amountPence > 0 ? "text-accent-text" : entry.amountPence < 0 ? "text-danger" : ""}`}>
+                      {entry.amountPence > 0 ? "+" : ""}
+                      {formatPence(entry.amountPence)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {ledgerRows.length === 0 ? <p className="mt-4 text-ink-muted">{ledgerQuery ? "Nothing in the ledger matches that search." : "No balance activity yet."}</p> : null}
+          <SectionPager page={ledgerPage} total={ledgerTotal} prev={ledgerPage > 1 ? sectionHref(user.id, query, "lp", ledgerPage - 1, tab) : undefined} next={ledgerPage * PAGE_SIZE < ledgerTotal ? sectionHref(user.id, query, "lp", ledgerPage + 1, tab) : undefined} />
+        </div>
+      ) : null}
+
+      {tab === "rewards" ? (
+        <div className="mt-6">
+          <div className="mb-4 flex justify-end">
+            <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=rewards`}>
+              Export
+            </a>
+          </div>
+          {rewards.length === 0 ? <p className="text-ink-muted">No claims yet.</p> : null}
+          <div className="overflow-x-auto rounded-[16px] border border-line">
+            <table className="w-full min-w-[36rem] text-left text-sm">
+              <thead className="border-b border-line bg-surface text-ink-muted">
+                <tr>
+                  <th className="px-3 py-3 font-medium">Claim</th>
+                  <th className="px-3 py-3 font-medium">Date</th>
+                  <th className="px-3 py-3 font-medium text-right">Amount</th>
+                  <th className="px-3 py-3 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rewards.map((claim) => (
+                  <tr key={claim.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+                    <td className="px-3 py-3">{claim.day === "welcome" ? "Welcome credit" : `Day ${claim.streak}`}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatDateTime(claim.createdAt)}</td>
+                    <td className="px-3 py-3 text-right figure text-accent-text">+{formatPence(claim.amountPence)}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex justify-end">
+                        <form action={removeRewardClaimAction}>
+                          <input type="hidden" name="id" value={claim.id} />
+                          <IconButton label="Remove claim">
+                            <Undo2 size={16} strokeWidth={1.5} />
+                          </IconButton>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <SectionPager page={rewardPage} total={rewardTotal} prev={rewardPage > 1 ? sectionHref(user.id, query, "rp", rewardPage - 1, tab) : undefined} next={rewardPage * PAGE_SIZE < rewardTotal ? sectionHref(user.id, query, "rp", rewardPage + 1, tab) : undefined} />
+        </div>
+      ) : null}
+
+      {tab === "sessions" ? (
+        <div className="mt-6">
+          <div className="mb-4 flex justify-end">
+            <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?user=${user.id}&kind=sessions`}>
+              Export
+            </a>
+          </div>
+          {sessions.length === 0 ? <p className="text-ink-muted">No active sessions.</p> : null}
+          <div className="overflow-x-auto rounded-[16px] border border-line">
+            <table className="w-full min-w-[40rem] text-left text-sm">
+              <thead className="border-b border-line bg-surface text-ink-muted">
+                <tr>
+                  <th className="px-3 py-3 font-medium">Device</th>
+                  <th className="px-3 py-3 font-medium">Location</th>
+                  <th className="px-3 py-3 font-medium">Date</th>
+                  <th className="px-3 py-3 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((session) => (
+                  <tr key={session.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+                    <td className="px-3 py-3">{session.device || "Unknown device"}</td>
+                    <td className="px-3 py-3 text-ink-muted">{[session.location, session.ipAddress].filter(Boolean).join(" · ") || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatDateTime(session.createdAt)}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex justify-end">
+                        <form action={revokeSessionAction}>
+                          <input type="hidden" name="id" value={session.id} />
+                          <IconButton label="Revoke session">
+                            <Ban size={16} strokeWidth={1.5} />
+                          </IconButton>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <SectionPager page={sessionPage} total={sessionTotal} prev={sessionPage > 1 ? sectionHref(user.id, query, "sp", sessionPage - 1, tab) : undefined} next={sessionPage * PAGE_SIZE < sessionTotal ? sectionHref(user.id, query, "sp", sessionPage + 1, tab) : undefined} />
+        </div>
+      ) : null}
     </section>
   );
 }
 
-function AccessButton({
-  userId,
-  field,
-  on,
-  onLabel,
-  offLabel,
-  onIcon,
-  offIcon,
-}: {
-  userId: string;
-  field: string;
-  on: boolean;
-  onLabel: string;
-  offLabel: string;
-  onIcon: ReactNode;
-  offIcon: ReactNode;
-}) {
+function MetaCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <form action={setUserAccessAction}>
-      <input type="hidden" name="userId" value={userId} />
-      <input type="hidden" name="field" value={field} />
-      <input type="hidden" name="value" value={on ? "0" : "1"} />
-      <IconButton label={on ? onLabel : offLabel}>{on ? onIcon : offIcon}</IconButton>
-    </form>
+    <div className="rounded-[16px] border border-line bg-surface p-4">
+      <h2 className="h3">{title}</h2>
+      <dl className="mt-3 grid gap-0">{children}</dl>
+    </div>
+  );
+}
+
+function MetaRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="grid gap-1 border-b border-line py-3 last:border-0 sm:grid-cols-[9rem_1fr]">
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      <dd className="break-all text-sm">{value}</dd>
+    </div>
   );
 }

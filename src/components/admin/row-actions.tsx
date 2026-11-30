@@ -14,7 +14,8 @@ export type RowAction = {
   copy?: string;
   onSelect?: () => void;
   danger?: boolean;
-  confirm?: boolean;
+  /** true = confirm with optional reason; "simple" = confirm only */
+  confirm?: boolean | "simple";
   icon?: ReactNode;
 };
 
@@ -53,7 +54,7 @@ export function RowActions({
 
   function show(x: number, y: number) {
     const width = 240;
-    const height = items.reduce((sum, item) => sum + (item.confirm ? 112 : 40), 12);
+    const height = items.reduce((sum, item) => sum + (item.confirm === true ? 112 : item.confirm === "simple" ? 72 : 40), 12);
     setPos({
       x: Math.min(Math.max(8, x), window.innerWidth - width - 8),
       y: Math.min(Math.max(8, y), window.innerHeight - height - 8),
@@ -77,7 +78,7 @@ export function RowActions({
         <Link href={href} className="min-w-0 flex-1 text-ink">
           {children}
         </Link>
-      ) : (
+      ) : plain ? null : (
         <div className="min-w-0 flex-1">{children}</div>
       )}
       {items.length > 0 ? (
@@ -93,7 +94,7 @@ export function RowActions({
             show(rect.right - 240, rect.bottom + 4);
           }}
         >
-          <MoreHorizontal size={16} strokeWidth={1.5} />
+          {plain ? children : <MoreHorizontal size={16} strokeWidth={1.5} />}
         </button>
       ) : null}
       {open && items.length > 0 ? (
@@ -129,7 +130,9 @@ export function RowActions({
                   {Object.entries(item.fields ?? {}).map(([name, value]) => (
                     <input key={name} type="hidden" name={name} value={value} />
                   ))}
-                  <input name="reason" required minLength={2} maxLength={240} placeholder="Reason" aria-label="Reason" className="fx-input w-full min-w-0" />
+                  {item.confirm === true ? (
+                    <input name="reason" required minLength={2} maxLength={240} placeholder="Reason" aria-label="Reason" className="fx-input w-full min-w-0" />
+                  ) : null}
                   <button type="submit" className={`flex items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm ${item.danger ? "text-danger" : "text-ink"} hover:bg-surface-raised`}>
                     {item.icon}
                     Confirm {item.label.toLowerCase()}

@@ -1,187 +1,133 @@
-import Link from "next/link";
+import { Download } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { ListToolbar } from "@/components/admin/list-toolbar";
-import { RowActions } from "@/components/admin/row-actions";
-import { Eye, Ban, Package, PackageX, ShieldCheck } from "lucide-react";
-import { impersonateAction, setUserAccessAction } from "@/lib/actions/admin";
-import { avatarFor } from "@/lib/avatars";
-import { PAGE_SIZE, listHref, listState } from "@/lib/admin-list";
-import { formatDateTime, formatPence } from "@/lib/format";
+import { CustomersFilterChips, CustomersFilters, customerFilterWhere } from "@/components/admin/customers-filters";
+import { CustomersTable } from "@/components/admin/customers-table";
+import { FilterTabs } from "@/components/admin/filter-tabs";
+import { ListControls } from "@/components/admin/list-controls";
+import { AdminPagination } from "@/components/admin/pagination";
+import { PageHeader } from "@/components/admin/page-header";
+import { listHref, listState } from "@/lib/admin-list";
+import { formatPence, formatShortDate } from "@/lib/format";
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 
-const sorts = [
-  { value: "createdAt", label: "Joined" },
-  { value: "name", label: "Name" },
-  { value: "email", label: "Email" },
-  { value: "balancePence", label: "Balance" },
-  { value: "signupIp", label: "Sign-up IP" },
-  { value: "emailVerified", label: "Email verified" },
-  { value: "twoFactorEnabled", label: "2FA" },
-  { value: "discordName", label: "Discord" },
-  { value: "updatedAt", label: "Updated" },
+const sortOptions = [
+  { value: "createdAt", dir: "desc" as const, label: "Joined, newest" },
+  { value: "createdAt", dir: "asc" as const, label: "Joined, oldest" },
+  { value: "name", dir: "asc" as const, label: "Name, A to Z" },
+  { value: "name", dir: "desc" as const, label: "Name, Z to A" },
+  { value: "balancePence", dir: "desc" as const, label: "Balance, high to low" },
+  { value: "balancePence", dir: "asc" as const, label: "Balance, low to high" },
+  { value: "orders", dir: "desc" as const, label: "Orders, high to low" },
+  { value: "orders", dir: "asc" as const, label: "Orders, low to high" },
+  { value: "email", dir: "asc" as const, label: "Email, A to Z" },
+  { value: "emailVerified", dir: "desc" as const, label: "Verified first" },
+  { value: "twoFactorEnabled", dir: "desc" as const, label: "2FA on first" },
+  { value: "discordName", dir: "asc" as const, label: "Discord, A to Z" },
 ];
 
-function sortHref(path: string, state: ReturnType<typeof listState>, column: string) {
-  const dir = state.sort === column && state.dir === "desc" ? "asc" : "desc";
-  return listHref(path, { ...state, sort: column, dir, page: 1 });
+function tabWhere(tab: string): Prisma.UserWhereInput {
+  if (tab === "unverified") return { role: "customer", emailVerified: false };
+  if (tab === "balance") return { role: "customer", balancePence: { gt: 0 } };
+  if (tab === "2fa") return { role: "customer", twoFactorEnabled: true };
+  if (tab === "suspended") return { role: "customer", OR: [{ banned: true }, { disabled: true }] };
+  return { role: "customer" };
 }
 
-function SortHead({
-  label,
-  column,
-  state,
-  path,
-  className = "",
-}: {
-  label: string;
-  column: string;
-  state: ReturnType<typeof listState>;
-  path: string;
-  className?: string;
-}) {
-  const active = state.sort === column;
-  return (
-    <th className={`px-3 py-3 font-medium ${className}`}>
-      <Link href={sortHref(path, state, column)} className={active ? "text-ink" : "text-ink-muted"}>
-        {label}
-        {active ? (state.dir === "asc" ? " ↑" : " ↓") : ""}
-      </Link>
-    </th>
-  );
-}
-
-function accessLabel(user: { banned: boolean; disabled: boolean }) {
-  if (user.banned && user.disabled) return "Blocked · orders off";
-  if (user.banned) return "Sign-in blocked";
-  if (user.disabled) return "Orders off";
-  return "Active";
+function orderByFor(sort: string, dir: "asc" | "desc"): Prisma.UserOrderByWithRelationInput {
+  if (sort === "orders") return { orders: { _count: dir } };
+  return { [sort]: dir };
 }
 
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; filter?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; filter?: string; size?: string; tab?: string }>;
 }) {
-  const state = listState(await searchParams, "createdAt");
-  const sort = sorts.some((item) => item.value === state.sort) ? state.sort : "createdAt";
-  const where = {
-    ...(state.q ? { OR: [{ email: { contains: state.q } }, { name: { contains: state.q } }, { signupIp: { contains: state.q } }, { discordName: { contains: state.q } }] } : {}),
-    ...(state.filter === "owner" ? { role: "owner" } : state.filter === "" ? { role: "customer" } : {}),
-    ...(state.filter === "banned" ? { banned: true } : {}),
-    ...(state.filter === "disabled" ? { disabled: true } : {}),
-    ...(state.filter === "verified" ? { emailVerified: true } : {}),
-    ...(state.filter === "unverified" ? { emailVerified: false } : {}),
-    ...(state.filter === "2fa" ? { twoFactorEnabled: true } : {}),
+  const params = await searchParams;
+  const state = listState(params, "createdAt");
+  const sort = sortOptions.some((item) => item.value === state.sort) ? state.sort : "createdAt";
+  const tab = ["", "unverified", "balance", "2fa", "suspended"].includes(state.tab) ? state.tab : "";
+  const advanced = state.filter.includes(":");
+  const listStateValue = { ...state, sort, tab };
+  const path = "/admin/customers";
+
+  const searchWhere: Prisma.UserWhereInput = state.q
+    ? { OR: [{ email: { contains: state.q } }, { name: { contains: state.q } }, { signupIp: { contains: state.q } }, { discordName: { contains: state.q } }] }
+    : {};
+  const where: Prisma.UserWhereInput = {
+    AND: [tabWhere(tab), searchWhere, advanced ? customerFilterWhere(state.filter) : {}],
   };
-  const listStateValue = { ...state, sort };
-  const [users, total, t] = await Promise.all([
+
+  const [users, total, counts, t] = await Promise.all([
     prisma.user.findMany({
       where,
-      orderBy: { [sort]: state.dir },
-      skip: (state.page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: { _count: { select: { orders: true, sessions: true } } },
+      orderBy: orderByFor(sort, state.dir),
+      skip: (state.page - 1) * state.size,
+      take: state.size,
+      include: { _count: { select: { orders: true } } },
     }),
     prisma.user.count({ where }),
+    Promise.all([
+      prisma.user.count({ where: tabWhere("") }),
+      prisma.user.count({ where: tabWhere("unverified") }),
+      prisma.user.count({ where: tabWhere("balance") }),
+      prisma.user.count({ where: tabWhere("2fa") }),
+      prisma.user.count({ where: tabWhere("suspended") }),
+    ]),
     getTranslations("admin"),
   ]);
-  const path = "/admin/customers";
+
+  const exportQuery = new URLSearchParams({ kind: "customers" });
+  if (state.q) exportQuery.set("q", state.q);
+  if (advanced) exportQuery.set("filter", state.filter);
+  else if (tab === "unverified") exportQuery.set("filter", "unverified");
+  else if (tab === "2fa") exportQuery.set("filter", "2fa");
+
   return (
     <section>
-      <h1 className="h1">{t("customers")}</h1>
-      <ListToolbar
+      <PageHeader
+        title={t("customers")}
+        count={counts[0]}
+        actions={
+          <a className="fx-btn fx-btn-outline fx-btn-sm" href={`/api/admin/export?${exportQuery.toString()}`}>
+            <Download size={16} strokeWidth={1.5} />
+            Export
+          </a>
+        }
+      />
+      <FilterTabs
+        current={tab}
+        items={[
+          { value: "", label: "All", count: counts[0], href: listHref(path, listStateValue, { tab: "", page: 1 }) },
+          { value: "unverified", label: "Unverified", count: counts[1], href: listHref(path, listStateValue, { tab: "unverified", page: 1 }) },
+          { value: "balance", label: "Has balance", count: counts[2], href: listHref(path, listStateValue, { tab: "balance", page: 1 }) },
+          { value: "2fa", label: "2FA on", count: counts[3], href: listHref(path, listStateValue, { tab: "2fa", page: 1 }) },
+          { value: "suspended", label: "Suspended", count: counts[4], href: listHref(path, listStateValue, { tab: "suspended", page: 1 }) },
+        ]}
+      />
+      <ListControls path={path} state={listStateValue} sortOptions={sortOptions} searchLabel="Search name, email or IP" extras={<CustomersFilters path={path} state={listStateValue} />}>
+        <CustomersFilterChips path={path} state={listStateValue} />
+      </ListControls>
+      <CustomersTable
         path={path}
         state={listStateValue}
-        total={total}
-        sorts={sorts}
-        filters={[
-          { value: "", label: "Customers" },
-          { value: "verified", label: "Email verified" },
-          { value: "unverified", label: "Email unverified" },
-          { value: "2fa", label: "2FA on" },
-          { value: "banned", label: "Sign-in blocked" },
-          { value: "disabled", label: "Orders off" },
-          { value: "owner", label: "Owners" },
-        ]}
-        searchLabel={t("search")}
+        rows={users.map((user) => ({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          image: user.image,
+          balance: formatPence(user.balancePence),
+          orders: user._count.orders,
+          joined: formatShortDate(user.createdAt),
+          emailVerified: Boolean(user.emailVerified),
+          twoFactorEnabled: Boolean(user.twoFactorEnabled),
+          discord: user.discordName || user.discordId,
+          banned: user.banned,
+          disabled: user.disabled,
+        }))}
       />
-      {users.length === 0 ? <p className="mt-6 text-ink-muted">{t("emptyCustomers")}</p> : null}
-      <div className="mt-4 overflow-x-auto rounded-[16px] border border-line">
-        <table className="w-full min-w-[72rem] text-left text-sm">
-          <thead className="border-b border-line bg-surface text-ink-muted">
-            <tr>
-              <SortHead label="Customer" column="name" state={listStateValue} path={path} />
-              <SortHead label="Email" column="email" state={listStateValue} path={path} />
-              <SortHead label="Balance" column="balancePence" state={listStateValue} path={path} className="text-right" />
-              <SortHead label="Joined" column="createdAt" state={listStateValue} path={path} />
-              <SortHead label="Sign-up IP" column="signupIp" state={listStateValue} path={path} />
-              <SortHead label="Verified" column="emailVerified" state={listStateValue} path={path} />
-              <SortHead label="2FA" column="twoFactorEnabled" state={listStateValue} path={path} />
-              <th className="px-3 py-3 font-medium">Orders</th>
-              <SortHead label="Discord" column="discordName" state={listStateValue} path={path} />
-              <th className="px-3 py-3 font-medium">Access</th>
-              <th className="px-3 py-3 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.id} className="border-b border-line last:border-0 hover:bg-surface/70">
-                <td className="px-3 py-3">
-                  <Link href={`/admin/customers/${user.id}`} className="flex items-center gap-2 text-ink">
-                    <img src={user.image || avatarFor(user.id)} alt="" className="size-8 rounded-lg" />
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{user.name}</span>
-                      <span className="block truncate text-xs text-ink-muted">{user.role}</span>
-                    </span>
-                  </Link>
-                </td>
-                <td className="max-w-[14rem] truncate px-3 py-3">
-                  <Link href={`/admin/customers/${user.id}`} className="text-ink">
-                    {user.email}
-                  </Link>
-                </td>
-                <td className="px-3 py-3 text-right tabular-nums">
-                  <span className="figure">{formatPence(user.balancePence)}</span>
-                </td>
-                <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatDateTime(user.createdAt)}</td>
-                <td className="max-w-[9rem] truncate px-3 py-3 text-ink-muted">{user.signupIp || "—"}</td>
-                <td className="px-3 py-3">{user.emailVerified ? "Verified" : "Unverified"}</td>
-                <td className="px-3 py-3">{user.twoFactorEnabled ? "On" : "Off"}</td>
-                <td className="px-3 py-3 tabular-nums">{user._count.orders}</td>
-                <td className="max-w-[8rem] truncate px-3 py-3 text-ink-muted">{user.discordName || "—"}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{accessLabel(user)}</td>
-                <td className="px-3 py-3">
-                  <div className="flex justify-end">
-                    <RowActions
-                      plain
-                      label={`Actions for ${user.name}`}
-                      items={[
-                        { label: "Open customer", icon: <Eye size={16} strokeWidth={1.5} />, href: `/admin/customers/${user.id}` },
-                        { label: "View as user", icon: <Eye size={16} strokeWidth={1.5} />, action: impersonateAction, fields: { userId: user.id, return: listHref(path, listStateValue) } },
-                        {
-                          label: user.banned ? "Allow sign-in" : "Block sign-in",
-                          icon: user.banned ? <ShieldCheck size={16} strokeWidth={1.5} /> : <Ban size={16} strokeWidth={1.5} />,
-                          action: setUserAccessAction,
-                          fields: { userId: user.id, field: "banned", value: user.banned ? "0" : "1" },
-                          danger: !user.banned,
-                        },
-                        {
-                          label: user.disabled ? "Allow orders" : "Turn orders off",
-                          icon: user.disabled ? <Package size={16} strokeWidth={1.5} /> : <PackageX size={16} strokeWidth={1.5} />,
-                          action: setUserAccessAction,
-                          fields: { userId: user.id, field: "disabled", value: user.disabled ? "0" : "1" },
-                        },
-                      ]}
-                    >
-                      <span className="sr-only">Actions</span>
-                    </RowActions>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AdminPagination path={path} state={listStateValue} total={total} />
     </section>
   );
 }

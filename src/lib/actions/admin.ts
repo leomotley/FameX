@@ -214,14 +214,18 @@ export async function stopImpersonatingAction() {
 
 export async function setUserAccessAction(formData: FormData) {
   const owner = await requireOwner();
-  const userId = String(formData.get("userId") ?? "");
   const field = String(formData.get("field") ?? "");
   const value = String(formData.get("value") ?? "") === "1";
   if (field !== "banned" && field !== "disabled") return;
-  if (userId === owner.id) return;
-  await prisma.user.update({ where: { id: userId }, data: { [field]: value } });
-  await audit(owner.id, value ? `user.${field}` : `user.un${field}`, userId);
-  revalidatePath(`/admin/customers/${userId}`);
+  const ids = [...formData.getAll("userIds"), formData.get("userId")]
+    .map((item) => String(item ?? ""))
+    .filter((id) => id && id !== owner.id);
+  if (ids.length === 0) return;
+  await prisma.user.updateMany({ where: { id: { in: ids } }, data: { [field]: value } });
+  for (const userId of ids) {
+    await audit(owner.id, value ? `user.${field}` : `user.un${field}`, userId);
+    revalidatePath(`/admin/customers/${userId}`);
+  }
   revalidatePath("/admin/customers");
 }
 
@@ -284,6 +288,7 @@ export async function savePaymentMethodAction(formData: FormData) {
   else await prisma.paymentMethod.create({ data });
   await audit(owner.id, "paymentMethod.save", id || "new", name);
   revalidatePath("/admin/payments");
+  revalidatePath("/admin/payments/methods");
   revalidatePath("/funds");
 }
 
@@ -309,6 +314,7 @@ export async function setPaymentMethodEnabledAction(formData: FormData) {
   await prisma.paymentMethod.update({ where: { id }, data: { enabled } });
   await audit(owner.id, enabled ? "paymentMethod.enable" : "paymentMethod.disable", id, method.name);
   revalidatePath("/admin/payments");
+  revalidatePath("/admin/payments/methods");
   revalidatePath("/funds");
 }
 
@@ -322,6 +328,7 @@ export async function deletePaymentMethodAction(_state: { error?: string }, form
   await prisma.paymentMethod.delete({ where: { id } });
   await audit(owner.id, "paymentMethod.delete", id, method.name);
   revalidatePath("/admin/payments");
+  revalidatePath("/admin/payments/methods");
   revalidatePath("/funds");
   return {};
 }
