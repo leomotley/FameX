@@ -31,12 +31,16 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "localhost:3000";
   const proto = headerStore.get("x-forwarded-proto") ?? "http";
   const mcp = `${proto}://${host}/api/mcp`;
-  const [t, account, errors, key, discord] = await Promise.all([
+  const [t, account, errors, key, discord, credential] = await Promise.all([
     getTranslations("account"),
     getTranslations("account"),
     getTranslations("errors"),
     prisma.apiKey.findFirst({ where: { userId: user.id } }),
     discordConfig(),
+    prisma.account.findFirst({
+      where: { userId: user.id, providerId: "credential", AND: [{ password: { not: null } }, { password: { not: "" } }] },
+      select: { id: true },
+    }),
   ]);
   void account;
   if (user.discordId) await syncDiscordRolesForUser(user.id).catch(() => undefined);
@@ -108,10 +112,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       </article>
       <article className="rounded-[16px] border border-line bg-surface p-5">
         <h2 className="text-sm font-medium">{t("password")}</h2>
-        <p className="mt-1 text-sm text-ink-muted">Use at least 8 characters.</p>
+        <p className="mt-1 text-sm text-ink-muted">{credential ? "Use at least 8 characters." : "Set a password so you can sign in without Discord. Use at least 8 characters."}</p>
         <div className="mt-4">
           <PasswordForm
-            labels={{ current: t("current"), password: "New password", submit: t("updatePassword"), done: t("passwordUpdated") }}
+            hasPassword={Boolean(credential)}
+            labels={{ current: t("current"), password: credential ? "New password" : "Password", submit: credential ? t("updatePassword") : "Set password", done: t("passwordUpdated") }}
             errors={{ credentials: errors("credentials"), invalid: errors("invalid") }}
           />
         </div>
@@ -124,7 +129,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 <DiscordRoleList roles={discordState?.discordRoles ?? ""} boosting={Boolean(discordState?.discordBoosting)} />
               </div>
             ) : null}
-            <DiscordConnect linkedName={discordName} avatarUrl={discordAvatar} oauthEnabled />
+            <DiscordConnect linkedName={discordName} avatarUrl={discordAvatar} oauthEnabled canDisconnect={Boolean(credential)} />
           </div>
         ) : null}
       </article>

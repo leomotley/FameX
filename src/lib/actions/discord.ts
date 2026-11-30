@@ -9,6 +9,11 @@ export type DiscordState = { error?: string; notice?: string; code?: string; lin
 
 export async function discordUnlinkAction(_state: DiscordState): Promise<DiscordState> {
   const user = await requireUser();
+  const password = await prisma.account.findFirst({
+    where: { userId: user.id, providerId: "credential", AND: [{ password: { not: null } }, { password: { not: "" } }] },
+    select: { id: true },
+  });
+  if (!password) return { error: "only" };
   const { releaseDiscordMember } = await import("../discord-roles");
   await releaseDiscordMember(user.id).catch(() => undefined);
   await prisma.account.deleteMany({ where: { userId: user.id, providerId: "discord" } });

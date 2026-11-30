@@ -24,11 +24,19 @@ export async function changePasswordAction(_state: AccountState, formData: FormD
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("password") ?? "");
   if (next.length < 8 || next.length > 128) return { error: "invalid" };
+  const credential = await prisma.account.findFirst({
+    where: { userId: user.id, providerId: "credential" },
+    select: { password: true },
+  });
   try {
-    await auth.api.changePassword({
-      body: { currentPassword: current, newPassword: next, revokeOtherSessions: true },
-      headers: await headers(),
-    });
+    if (credential?.password) {
+      await auth.api.changePassword({
+        body: { currentPassword: current, newPassword: next, revokeOtherSessions: true },
+        headers: await headers(),
+      });
+    } else {
+      await auth.api.setPassword({ body: { newPassword: next }, headers: await headers() });
+    }
   } catch {
     return { error: "credentials" };
   }

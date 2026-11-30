@@ -6,14 +6,16 @@ import { changePasswordAction, createApiKeyAction, disableTwoFactorAction, enabl
 import { useFormTone } from "./claim-fx";
 import { Field, TextInput } from "./ui/field";
 
-export function PasswordForm({ labels, errors }: { labels: { current: string; password: string; submit: string; done: string }; errors: Record<string, string> }) {
+export function PasswordForm({ labels, errors, hasPassword }: { labels: { current: string; password: string; submit: string; done: string }; errors: Record<string, string>; hasPassword: boolean }) {
   const [state, action] = useActionState(changePasswordAction, {} as AccountState);
   useFormTone(state.error);
   return (
     <form action={action} className="grid gap-4">
-      <Field label={labels.current}>
-        <TextInput name="current" type="password" autoComplete="current-password" required invalid={Boolean(state.error)} aria-invalid={Boolean(state.error)} />
-      </Field>
+      {hasPassword ? (
+        <Field label={labels.current}>
+          <TextInput name="current" type="password" autoComplete="current-password" required invalid={Boolean(state.error)} aria-invalid={Boolean(state.error)} />
+        </Field>
+      ) : null}
       <Field label={labels.password}>
         <TextInput name="password" type="password" autoComplete="new-password" required minLength={8} invalid={state.error === "invalid"} aria-invalid={state.error === "invalid"} />
       </Field>

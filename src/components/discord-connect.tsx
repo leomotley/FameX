@@ -8,10 +8,12 @@ export function DiscordConnect({
   linkedName,
   avatarUrl,
   oauthEnabled,
+  canDisconnect,
 }: {
   linkedName: string;
   avatarUrl: string;
   oauthEnabled: boolean;
+  canDisconnect: boolean;
 }) {
   const [unlinkState, unlinkAction, unlinkPending] = useActionState(discordUnlinkAction, {} as DiscordState);
   return (
@@ -25,6 +27,7 @@ export function DiscordConnect({
         <p className="text-sm text-ink-muted">Not connected.</p>
       )}
       {unlinkState.notice ? <p className="text-sm text-accent-text">Disconnected.</p> : null}
+      {unlinkState.error === "only" ? <p className="text-sm text-danger">Set a password before disconnecting Discord. It is the only way to sign in.</p> : null}
       <div className="flex flex-wrap gap-2">
         {oauthEnabled ? (
           <DiscordOAuthButton
@@ -36,13 +39,14 @@ export function DiscordConnect({
         ) : (
           <p className="text-sm text-ink-muted">Discord sign-in is not available yet.</p>
         )}
-        {linkedName ? (
+        {linkedName && canDisconnect ? (
           <form action={unlinkAction}>
             <button className="fx-btn fx-btn-outline" disabled={unlinkPending}>
               Disconnect
             </button>
           </form>
         ) : null}
+        {linkedName && !canDisconnect ? <p className="text-sm text-ink-muted">Discord is the only way into this account. Set a password before disconnecting it.</p> : null}
       </div>
     </div>
   );
