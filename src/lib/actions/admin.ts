@@ -159,9 +159,9 @@ export async function adjustBalanceAction(_state: { ok?: boolean } | null, formD
   const owner = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
-  const raw = String(formData.get("amount") ?? "").trim();
+  const raw = String(formData.get("amount") ?? "").trim().replace(/£/g, "").replace(/,/g, "");
   const negative = raw.startsWith("-");
-  const amount = parsePoundsToPence(raw.replace("-", ""));
+  const amount = parsePoundsToPence(raw.replace(/^[+-]/, ""));
   if (!reason || reason.length > 240 || amount == null || amount === 0 || !userId) return { ok: false };
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
   if (!target || (parseRoles(target.role).some((role) => role !== "customer") && !hasRole(owner.role, "owner")) || (hasRole(target.role, "owner") && userId !== owner.id)) return { ok: false };
