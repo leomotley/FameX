@@ -4,6 +4,7 @@ import { closeTicketAction } from "@/lib/actions/support";
 import { ReplyForm } from "@/components/ticket-form";
 import { ensureAvatar } from "@/lib/avatars";
 import { formatDateTime } from "@/lib/format";
+import { discordMentionIds, TicketText } from "@/components/ticket-text";
 import { discordTicketUrl, ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
 import { isStaff } from "@/lib/roles";
@@ -21,6 +22,11 @@ export async function TicketThread({ ticketId }: { ticketId: string }) {
     select: { id: true, name: true, image: true },
   });
   const pictures = new Map(await Promise.all(authors.map(async (author) => [author.id, await ensureAvatar(author.id, author.image)] as const)));
+  const mentionIds = [...new Set(ticket.messages.flatMap((message) => discordMentionIds(message.body)))];
+  const mentioned = mentionIds.length
+    ? await prisma.user.findMany({ where: { discordId: { in: mentionIds } }, select: { discordId: true, name: true, discordName: true } })
+    : [];
+  const mentionNames = Object.fromEntries(mentioned.filter((person) => person.discordId).map((person) => [person.discordId as string, person.discordName || person.name || "Discord"]));
   const [t, errors] = await Promise.all([getTranslations("support"), getTranslations("errors")]);
   const status = ticket.status === "answered" ? t("answered") : ticket.status === "closed" ? t("closed") : t("open");
   return (
@@ -51,7 +57,9 @@ export async function TicketThread({ ticketId }: { ticketId: string }) {
               )}
               <div className="min-w-0">
                 <p className="text-sm text-ink-muted">{who}</p>
-                <p className="plain-text mt-2">{message.body}</p>
+                <div className="mt-2">
+                  <TicketText body={message.body} names={mentionNames} />
+                </div>
                 <p className="mt-3 text-sm text-ink-muted">{formatDateTime(message.createdAt)}</p>
               </div>
             </article>

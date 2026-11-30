@@ -8,7 +8,6 @@ import { listHref, type ListState } from "@/lib/admin-list";
 export function ListControls({
   path,
   state,
-  sortOptions,
   searchLabel,
   filters,
   extras,
@@ -16,7 +15,7 @@ export function ListControls({
 }: {
   path: string;
   state: ListState;
-  sortOptions: { value: string; dir: "asc" | "desc"; label: string }[];
+  sortOptions?: { value: string; dir: "asc" | "desc"; label: string }[];
   searchLabel: string;
   filters?: { value: string; label: string }[];
   extras?: React.ReactNode;
@@ -37,37 +36,19 @@ export function ListControls({
     return () => window.clearTimeout(handle);
   }, [q, path, router, state]);
 
-  const current = `${state.sort}:${state.dir}`;
-  const known = sortOptions.some((item) => `${item.value}:${item.dir}` === current);
-
   return (
     <div className="mt-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-        <label className="relative min-w-[12rem] flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative min-w-0 w-full flex-1 basis-64">
           <Search size={16} strokeWidth={1.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
           <input
-            className="fx-input w-full pl-9"
+            className="fx-input w-full !pl-10"
             value={q}
             placeholder={searchLabel}
             aria-label={searchLabel}
             onChange={(event) => setQ(event.target.value)}
           />
         </label>
-        <select
-          className="fx-input w-auto shrink-0"
-          value={known ? current : `${sortOptions[0]?.value}:${sortOptions[0]?.dir}`}
-          aria-label="Sort"
-          onChange={(event) => {
-            const [sort, dir] = event.target.value.split(":");
-            router.push(listHref(path, state, { sort, dir: dir as ListState["dir"], page: 1, q }));
-          }}
-        >
-          {sortOptions.map((item) => (
-            <option key={`${item.value}:${item.dir}`} value={`${item.value}:${item.dir}`}>
-              {item.label}
-            </option>
-          ))}
-        </select>
         {filters && filters.length > 0 ? (
           <select
             className="fx-input w-auto shrink-0"

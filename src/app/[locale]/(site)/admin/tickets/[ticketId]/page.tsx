@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { StatusPill } from "@/components/admin/status-pill";
 import { RoleChip } from "@/components/role-chip";
+import { TicketText, discordMentionIds } from "@/components/ticket-text";
 import { ReplyForm } from "@/components/ticket-form";
 import { closeTicketAction, reopenTicketAction } from "@/lib/actions/support";
 import { avatarFor, ensureAvatar } from "@/lib/avatars";
@@ -38,6 +39,11 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
   const pictures = new Map(await Promise.all(authors.map(async (author) => [author.id, await ensureAvatar(author.id, author.image)] as const)));
   const authorMap = new Map(authors.map((author) => [author.id, author]));
 
+  const mentionIds = [...new Set(ticket.messages.flatMap((message) => discordMentionIds(message.body)))];
+  const mentioned = mentionIds.length
+    ? await prisma.user.findMany({ where: { discordId: { in: mentionIds } }, select: { discordId: true, name: true, discordName: true } })
+    : [];
+  const mentionNames = Object.fromEntries(mentioned.filter((person) => person.discordId).map((person) => [person.discordId as string, person.discordName || person.name || "Discord"]));
   const [t, errors] = await Promise.all([getTranslations("support"), getTranslations("errors")]);
   const statusLabel = ticket.status === "answered" ? t("answered") : ticket.status === "closed" ? t("closed") : t("open");
   const closed = ticket.status === "closed";
@@ -95,7 +101,9 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
                         {role ? <RoleChip role={role} /> : null}
                         <p className="text-sm text-ink-muted">{formatShortDateTime(message.createdAt)}</p>
                       </div>
-                      <p className="plain-text mt-3">{message.body}</p>
+                      <div className="mt-3">
+                        <TicketText body={message.body} names={mentionNames} />
+                      </div>
                     </div>
                   </div>
                 </article>
