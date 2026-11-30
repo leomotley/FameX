@@ -72,8 +72,9 @@ export async function importTicketChannel(channel: GuildBasedChannel | null) {
   if (existing) return;
   // FameX opens the channel then posts the brief. Wait for that before importing, or we race the website row and leave an empty ticket.
   if (/^(?:closed-)?ticket-\d+$/i.test(ticketChannel.name)) {
-    const age = Date.now() - ticketChannel.createdTimestamp;
-    if (age < 8_000) {
+    const createdAt = ticketChannel.createdTimestamp ?? 0;
+    const age = Date.now() - createdAt;
+    if (!createdAt || age < 8_000) {
       const recent = await ticketChannel.messages.fetch({ limit: 1 }).catch(() => null);
       if (!recent?.size) return;
     }
