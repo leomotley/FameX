@@ -10,6 +10,7 @@ import { DiscordRoleList } from "@/components/discord-role-list";
 import { LoyaltyCard } from "@/components/loyalty";
 import { syncDiscordRolesForUser } from "@/lib/discord-roles";
 import { ConfirmSuspendButton } from "@/components/admin/confirm-access";
+import { PasswordResetTools } from "@/components/admin/password-reset";
 import { RoleAssign } from "@/components/admin/role-assign";
 import { CopyValue } from "@/components/admin/copy-value";
 import { FilterTabs } from "@/components/admin/filter-tabs";
@@ -158,6 +159,7 @@ export default async function CustomerPage({
             <RoleAssign userId={user.id} name={user.name} role={user.role} hasTwoFactor={twoFactorOn} canMakeAdmin={viewer?.role === "owner"} />
           ) : null}
           {canRestrict ? <ConfirmSuspendButton userId={user.id} banned={user.banned} /> : null}
+          {canRestrict ? <PasswordResetTools userId={user.id} name={user.name} email={user.email} /> : null}
           {canRestrict ? (
             <form action={setUserAccessAction}>
               <input type="hidden" name="userId" value={user.id} />

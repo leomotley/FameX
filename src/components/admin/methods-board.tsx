@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { GripVertical, MoreHorizontal, Plus, X } from "lucide-react";
 import { MethodForm } from "@/components/admin/method-form";
-import { setPaymentMethodEnabledAction } from "@/lib/actions/admin";
+import { reorderPaymentMethodsAction, setPaymentMethodEnabledAction } from "@/lib/actions/admin";
 import { formatPence } from "@/lib/format";
 
 export type MethodRow = {
@@ -53,12 +53,49 @@ export function MethodsBoard({
   };
 }) {
   const [editing, setEditing] = useState<string | "new" | null>(null);
-  const current = useMemo(() => methods.find((method) => method.id === editing) ?? null, [editing, methods]);
+  const [rows, setRows] = useState(methods);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [, startReorder] = useTransition();
+  const dragId = useRef<string | null>(null);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const current = useMemo(() => rows.find((method) => method.id === editing) ?? null, [editing, rows]);
+
+  useEffect(() => {
+    setRows(methods);
+  }, [methods]);
+
+  function dropOn(overId: string) {
+    const fromId = dragId.current;
+    if (!fromId || fromId === overId) return;
+    setRows((currentRows) => {
+      const from = currentRows.findIndex((row) => row.id === fromId);
+      const to = currentRows.findIndex((row) => row.id === overId);
+      if (from < 0 || to < 0) return currentRows;
+      const next = currentRows.slice();
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      rowsRef.current = next;
+      return next;
+    });
+  }
+
+  function finishDrag() {
+    const fromId = dragId.current;
+    dragId.current = null;
+    setDragging(null);
+    if (!fromId) return;
+    const nextIds = rowsRef.current.map((row) => row.id);
+    const unchanged = nextIds.length === methods.length && nextIds.every((id, index) => id === methods[index]?.id);
+    if (unchanged) return;
+    startReorder(() => {
+      void reorderPaymentMethodsAction(nextIds);
+    });
+  }
 
   return (
     <>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-muted">Drag to change the order customers see.</p>
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-3">
         <button type="button" className="fx-btn fx-btn-primary fx-btn-sm" onClick={() => setEditing("new")}>
           <Plus size={16} strokeWidth={1.5} />
           Add method
@@ -78,10 +115,35 @@ export function MethodsBoard({
             </tr>
           </thead>
           <tbody>
-            {methods.map((method) => (
-              <tr key={method.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+            {rows.map((method) => (
+              <tr
+                key={method.id}
+                className={`border-b border-line last:border-0 hover:bg-surface/70 ${dragging === method.id ? "opacity-50" : ""}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  dropOn(method.id);
+                }}
+              >
                 <td className="px-3 py-3 text-ink-muted">
-                  <GripVertical size={16} strokeWidth={1.5} aria-hidden />
+                  <button
+                    type="button"
+                    draggable
+                    aria-label={`Reorder ${method.name}`}
+                    className="cursor-grab text-ink-muted active:cursor-grabbing"
+                    onDragStart={(event) => {
+                      dragId.current = method.id;
+                      setDragging(method.id);
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", method.id);
+                    }}
+                    onDragEnd={finishDrag}
+                  >
+                    <GripVertical size={16} strokeWidth={1.5} aria-hidden />
+                  </button>
                 </td>
                 <td className="px-3 py-3 font-medium">{method.name}</td>
                 <td className="px-3 py-3 capitalize text-ink-muted">{method.provider === "paypal" ? "PayPal" : "Manual"}</td>
@@ -114,8 +176,6 @@ export function MethodsBoard({
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-sm text-ink-muted">Turned-off methods are hidden from customers.</p>
-
       {editing ? (
         <div className="fixed inset-0 z-[80]">
           <button type="button" className="absolute inset-0 bg-black/50" aria-label="Close" onClick={() => setEditing(null)} />

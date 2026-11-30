@@ -43,7 +43,7 @@
     "signUpTitle": "Create account",
     "forgot": "Forgot password?",
     "forgotTitle": "Forgot password",
-    "forgotBody": "Password resets are handled by support. Email them from the address on your account.",
+    "forgotBody": "Password resets are handled by support. Email them from the address on your account, and they can send you a reset link.",
     "agree": "By creating an account you agree to the",
     "privacyPolicy": "Privacy policy",
     "setupTitle": "Create the owner account",

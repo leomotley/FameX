@@ -23,9 +23,10 @@ export function MethodForm({
     <form action={savePaymentMethodAction} className="grid gap-3">
       {drawer ? null : <h2 className="h3">{method ? `Edit ${method.name}` : "Add method"}</h2>}
       {method ? <input type="hidden" name="id" value={method.id} /> : null}
+      <input type="hidden" name="provider" value={provider} />
       <label className="fx-field">
         <span className="fx-label">Type</span>
-        <select name="provider" className="fx-input" value={provider} onChange={(event) => setProvider(event.target.value)}>
+        <select className="fx-input" value={provider} onChange={(event) => setProvider(event.target.value)}>
           <option value="manual">Manual</option>
           <option value="paypal">PayPal</option>
         </select>

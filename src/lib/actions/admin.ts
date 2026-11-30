@@ -14,10 +14,17 @@ import { requestCancel, requestRefill, syncOrders } from "../orders";
 import { testPaypalCredentials } from "../paypal";
 import { removeRewardClaim, setNextRewardDay } from "../rewards";
 import { syncServices } from "../services";
+import { createPasswordResetToken, passwordResetUrl, randomPassword, setUserPassword } from "../password-reset";
 import { isStaff } from "../roles";
 import { getRealUser, requireOwner, requireStaff } from "../session";
 
-export type AdminState = { error?: string; notice?: string };
+export type AdminState = { error?: string; notice?: string; password?: string; link?: string };
+
+function canManagePassword(staffRole: string, targetRole: string) {
+  if (targetRole === "owner") return false;
+  if (targetRole === "admin") return staffRole === "owner";
+  return targetRole === "customer" || targetRole === "helper" || targetRole === "reseller";
+}
 
 export async function syncServicesAction() {
   const owner = await requireStaff();
@@ -196,6 +203,31 @@ export async function setRewardDayAction(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+export async function adminResetPasswordAction(_state: AdminState, formData: FormData): Promise<AdminState> {
+  const staff = await requireStaff();
+  const userId = String(formData.get("userId") ?? "");
+  if (!userId || userId === staff.id) return { error: "That change was not applied." };
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, name: true } });
+  if (!target || !canManagePassword(staff.role, target.role)) return { error: "That change was not applied." };
+  const password = randomPassword();
+  await setUserPassword(target.id, password);
+  await audit(staff.id, "user.passwordReset", target.id, target.name);
+  revalidatePath(`/admin/customers/${target.id}`);
+  return { notice: "password", password };
+}
+
+export async function adminPasswordResetLinkAction(_state: AdminState, formData: FormData): Promise<AdminState> {
+  const staff = await requireStaff();
+  const userId = String(formData.get("userId") ?? "");
+  if (!userId || userId === staff.id) return { error: "That change was not applied." };
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, name: true } });
+  if (!target || !canManagePassword(staff.role, target.role)) return { error: "That change was not applied." };
+  const token = await createPasswordResetToken(target.id);
+  await audit(staff.id, "user.passwordLink", target.id, target.name);
+  revalidatePath(`/admin/customers/${target.id}`);
+  return { notice: "link", link: passwordResetUrl(token) };
+}
+
 export async function impersonateAction(formData: FormData) {
   const owner = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
@@ -311,11 +343,20 @@ export async function savePaymentMethodAction(formData: FormData) {
   const fixed = fixedRaw ? parsePoundsToPence(fixedRaw) : 0;
   const variable = variableRaw ? parsePercentToBps(variableRaw, 100) : 0;
   const sort = Number(formData.get("sort") ?? 0);
-  const provider = formData.get("provider") === "paypal" ? "paypal" : "manual";
-  const clientId = String(formData.get("clientId") ?? "").trim().slice(0, 160);
+  const posted = String(formData.get("provider") ?? "");
+  const clientIdInput = String(formData.get("clientId") ?? "").trim().slice(0, 160);
   const secretInput = String(formData.get("clientSecret") ?? "").trim().slice(0, 200);
   const existing = id ? await prisma.paymentMethod.findUnique({ where: { id } }) : null;
-  const clientSecret = secretInput || existing?.clientSecret || "";
+  // PayPal fields only render for that type. If they are in the form, the method is PayPal
+  // even when a select would otherwise submit its first option.
+  const provider =
+    posted === "paypal" || clientIdInput
+      ? "paypal"
+      : existing?.provider === "legacy"
+        ? "legacy"
+        : "manual";
+  const clientId = provider === "paypal" ? clientIdInput || existing?.clientId || "" : "";
+  const clientSecret = provider === "paypal" ? secretInput || existing?.clientSecret || "" : "";
   const note = instructions || (provider === "paypal" ? "Pay with PayPal. The amount is added to your balance after PayPal confirms it." : "");
   if (!name || !note || min == null || max == null || min < 1 || min > max || fixed == null || variable == null || !Number.isInteger(sort)) return;
   if (provider === "paypal" && (!clientId || !clientSecret)) return;
@@ -323,8 +364,8 @@ export async function savePaymentMethodAction(formData: FormData) {
     name: name.slice(0, 80),
     instructions: note.slice(0, 2000),
     provider,
-    clientId: provider === "paypal" ? clientId : "",
-    clientSecret: provider === "paypal" ? clientSecret : "",
+    clientId,
+    clientSecret,
     sandbox: formData.get("sandbox") === "on",
     minPence: min,
     maxPence: max,
@@ -353,6 +394,23 @@ export async function testPaypalAction(_state: { error?: string; notice?: string
   const result = await testPaypalCredentials({ clientId, clientSecret, sandbox: formData.get("sandbox") === "on" || Boolean(method?.sandbox) });
   if ("error" in result) return { error: result.error };
   return { notice: result.sandbox ? "PayPal accepted these sandbox keys." : "PayPal accepted these live keys." };
+}
+
+export async function reorderPaymentMethodsAction(ids: string[]) {
+  const owner = await requireStaff();
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) return;
+  if (ids.some((id) => typeof id !== "string" || !/^[\w-]+$/.test(id))) return;
+  const existing = await prisma.paymentMethod.findMany({ select: { id: true }, orderBy: { sortOrder: "asc" } });
+  const known = new Set(existing.map((method) => method.id));
+  const ordered = ids.filter((id, index) => known.has(id) && ids.indexOf(id) === index);
+  const rest = existing.map((method) => method.id).filter((id) => !ordered.includes(id));
+  const finalIds = [...ordered, ...rest];
+  await prisma.$transaction(finalIds.map((id, index) => prisma.paymentMethod.update({ where: { id }, data: { sortOrder: index } })));
+  await audit(owner.id, "paymentMethod.reorder", finalIds[0] ?? "", String(finalIds.length));
+  invalidatePaymentMethods();
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/payments/methods");
+  revalidatePath("/funds");
 }
 
 export async function setPaymentMethodEnabledAction(formData: FormData) {

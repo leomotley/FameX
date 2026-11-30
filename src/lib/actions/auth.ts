@@ -9,11 +9,12 @@ import { audit } from "../audit";
 import { auth } from "../auth";
 import { prisma } from "../db";
 import { disposableEmail, emailKey, suspiciousSignupName } from "../email-key";
+import { consumePasswordResetToken, setUserPassword } from "../password-reset";
 import { clientIp, rateLimit } from "../rate-limit";
 import { isStaff } from "../roles";
 import { getSettings } from "../settings";
 
-export type AuthState = { error?: string; twoFactor?: boolean };
+export type AuthState = { error?: string; twoFactor?: boolean; notice?: string };
 
 async function credentialState(userId: string) {
   const account = await prisma.account.findFirst({
@@ -189,6 +190,23 @@ export async function setupAction(_state: AuthState, formData: FormData): Promis
     if (redirectError(error)) throw error;
     return { error: "invalid" };
   }
+}
+
+export async function completePasswordResetAction(_state: AuthState, formData: FormData): Promise<AuthState> {
+  const headerStore = await headers();
+  if (!rateLimit(`reset:${clientIp(headerStore)}`, 8, 60_000).ok) return { error: "rate" };
+  const token = String(formData.get("token") ?? "").trim();
+  const email = emailOf(formData);
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (!token || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 128) return { error: "invalid" };
+  if (password !== confirm) return { error: "match" };
+  const result = await consumePasswordResetToken(token, email);
+  if ("error" in result) return { error: result.error };
+  await setUserPassword(result.user.id, password);
+  await prisma.verification.delete({ where: { id: result.row.id } });
+  await audit(result.user.id, "user.passwordResetSelf", result.user.id);
+  return { notice: "reset" };
 }
 
 export async function signOutAction() {

@@ -12,7 +12,7 @@ import { formatLastSeen, formatPence, formatShortDate } from "@/lib/format";
 import { headlineRole, levelFor } from "@/lib/loyalty-levels";
 import { loyaltyPenceForUsers } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 const sortOptions = [
   { value: "lastSeenAt", dir: "desc" as const, label: "Last active, newest" },
@@ -47,8 +47,25 @@ function tabWhere(tab: string): Prisma.UserWhereInput {
 function orderByFor(sort: string, dir: "asc" | "desc"): Prisma.UserOrderByWithRelationInput | Prisma.UserOrderByWithRelationInput[] {
   if (sort === "orders") return { orders: { _count: dir } };
   if (sort === "loginDays") return [{ loginDays: { _count: dir } }, { lastSeenAt: "desc" }];
-  if (sort === "lastSeenAt") return [{ lastSeenAt: dir }, { createdAt: dir }];
   return { [sort]: dir };
+}
+
+async function activityPage(ids: string[], dir: "asc" | "desc", skip: number, take: number) {
+  if (ids.length === 0) return [];
+  const direction = dir === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+  const rows = await prisma.$queryRaw<Array<{ id: string; activity: Date }>>`
+    SELECT u.id,
+      COALESCE(
+        u."lastSeenAt",
+        (SELECT MAX(o."createdAt") FROM "Order" o WHERE o."userId" = u.id),
+        u."createdAt"
+      ) AS activity
+    FROM "User" u
+    WHERE u.id IN (${Prisma.join(ids)})
+    ORDER BY activity ${direction}, u.id ASC
+    LIMIT ${take} OFFSET ${skip}
+  `;
+  return rows.map((row) => ({ id: row.id, activity: new Date(row.activity) }));
 }
 
 export default async function CustomersPage({
@@ -72,25 +89,59 @@ export default async function CustomersPage({
     AND: [activeWhere, searchWhere, advanced ? customerFilterWhere(state.filter) : {}],
   };
 
-  const [users, total, counts, t] = await Promise.all([
-    prisma.user.findMany({
+  const totalPromise = prisma.user.count({ where });
+  const countsPromise = Promise.all([
+    prisma.user.count({ where: tabWhere("") }),
+    prisma.user.count({ where: { ...people, lastSeenAt: { not: null } } }),
+    prisma.user.count({ where: tabWhere("unverified") }),
+    prisma.user.count({ where: tabWhere("balance") }),
+    prisma.user.count({ where: tabWhere("2fa") }),
+    prisma.user.count({ where: tabWhere("suspended") }),
+  ]);
+  const copyPromise = getTranslations("admin");
+
+  const activity = new Map<string, Date>();
+  let users;
+  if (sort === "lastSeenAt") {
+    const matched = await prisma.user.findMany({ where, select: { id: true } });
+    const ranked = await activityPage(
+      matched.map((user) => user.id),
+      state.dir,
+      (state.page - 1) * state.size,
+      state.size,
+    );
+    for (const row of ranked) activity.set(row.id, row.activity);
+    const found = ranked.length
+      ? await prisma.user.findMany({
+          where: { id: { in: ranked.map((row) => row.id) } },
+          include: { _count: { select: { orders: true, loginDays: true } } },
+        })
+      : [];
+    const order = new Map(ranked.map((row, index) => [row.id, index]));
+    users = found.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  } else {
+    users = await prisma.user.findMany({
       where,
       orderBy: orderByFor(sort, state.dir),
       skip: (state.page - 1) * state.size,
       take: state.size,
       include: { _count: { select: { orders: true, loginDays: true } } },
-    }),
-    prisma.user.count({ where }),
-    Promise.all([
-      prisma.user.count({ where: tabWhere("") }),
-      prisma.user.count({ where: { ...people, lastSeenAt: { not: null } } }),
-      prisma.user.count({ where: tabWhere("unverified") }),
-      prisma.user.count({ where: tabWhere("balance") }),
-      prisma.user.count({ where: tabWhere("2fa") }),
-      prisma.user.count({ where: tabWhere("suspended") }),
-    ]),
-    getTranslations("admin"),
-  ]);
+    });
+  }
+
+  const unseen = users.filter((user) => !user.lastSeenAt && !activity.has(user.id)).map((user) => user.id);
+  if (unseen.length > 0) {
+    const latest = await prisma.order.groupBy({
+      by: ["userId"],
+      where: { userId: { in: unseen } },
+      _max: { createdAt: true },
+    });
+    for (const row of latest) {
+      if (row._max.createdAt) activity.set(row.userId, row._max.createdAt);
+    }
+  }
+
+  const [total, counts, t] = await Promise.all([totalPromise, countsPromise, copyPromise]);
   const toppedUp = await loyaltyPenceForUsers(users.map((user) => user.id));
 
   const exportQuery = new URLSearchParams({ kind: "customers" });
@@ -136,7 +187,7 @@ export default async function CustomersPage({
           balance: formatPence(user.balancePence),
           orders: user._count.orders,
           joined: formatShortDate(user.createdAt),
-          lastActive: formatLastSeen(user.lastSeenAt),
+          lastActive: formatLastSeen(user.lastSeenAt ?? activity.get(user.id) ?? user.createdAt),
           activeDays: user._count.loginDays,
           emailVerified: Boolean(user.emailVerified),
           twoFactorEnabled: Boolean(user.twoFactorEnabled),
