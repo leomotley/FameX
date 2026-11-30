@@ -29,7 +29,7 @@ export async function createTicketAction(_state: TicketState, formData: FormData
       revalidatePath("/admin/tickets");
       return { notice: opened.ticketId };
     }
-    if (opened.error.includes("3 open")) return { error: "support" };
+    if (opened.error?.includes("3 open")) return { error: "support" };
   }
   const ticket = await prisma.ticket.create({
     data: {

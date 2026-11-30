@@ -94,7 +94,7 @@ export async function importTicketChannel(channel: GuildBasedChannel | null) {
 }
 
 async function attachChannelTicket(message: Message) {
-  const name = "name" in message.channel ? message.channel.name : "";
+  const name = "name" in message.channel && typeof message.channel.name === "string" ? message.channel.name : "";
   const match = name.match(/^(?:closed-)?ticket-(\d+)$/i);
   if (!match || message.author.bot) return null;
   const email = message.content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0]?.toLowerCase() ?? "";
@@ -167,6 +167,14 @@ async function botToken() {
   return (await prisma.setting.findUnique({ where: { id: "default" }, select: { discordBotToken: true } }))?.discordBotToken.trim() || "";
 }
 
+let issuedTicketNumber = 0;
+
+async function takeTicketNumber(token: string) {
+  if (!issuedTicketNumber) issuedTicketNumber = (await nextTicketNumber(token)) - 1;
+  issuedTicketNumber += 1;
+  return issuedTicketNumber;
+}
+
 async function nextTicketNumber(token: string) {
   const [row, listed] = await Promise.all([
     prisma.ticket.aggregate({ _max: { number: true } }),
@@ -207,7 +215,7 @@ export async function openDiscordTicket(input: { userId?: string | null; discord
   }
   const token = await botToken();
   if (!token) return { error: "Tickets are not available right now." as const };
-  const number = await nextTicketNumber(token);
+  const number = await takeTicketNumber(token);
   const digits = ticketDigits(number);
   const me = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bot ${token}` } }).then((response) => response.json() as Promise<{ id?: string }>);
   const overwrites = [
@@ -263,7 +271,7 @@ export async function openDiscordTicket(input: { userId?: string | null; discord
     },
     { users: [input.discordId] },
   );
-  await resetTicketMenu(token);
+  void resetTicketMenu(token);
   return { ticketId, channelId: channel.id, number };
 }
 

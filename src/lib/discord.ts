@@ -461,7 +461,7 @@ function confirmPayload(id: string, service: NonNullable<Awaited<ReturnType<type
 async function component(interaction: Interaction, actor: DiscordUser) {
   const customId = interaction.data?.custom_id ?? "";
   if (customId === "fx-ticket-open") return openTicketTopic(interaction, actor, interaction.data?.values?.[0] || "other");
-  if (customId.startsWith("fx-ticket:")) return ticketModal(customId.slice("fx-ticket:".length));
+  if (customId.startsWith("fx-ticket:")) return openTicketTopic(interaction, actor, customId.slice("fx-ticket:".length));
   if (customId === "fx-close" || customId === "fx-reopen") return finishTicketButton(interaction, actor, customId);
   const [kind, id] = customId.split(":");
   const pending = id ? await prisma.discordOrder.findUnique({ where: { id } }) : null;
@@ -605,26 +605,12 @@ function ticketFields(interaction: Interaction) {
   return fields;
 }
 
-function finishInteraction(interaction: Interaction, task: () => Promise<string>) {
-  const job = (async () => {
-    let content = "FameX could not finish that. Try again in a moment.";
-    try {
-      content = await task();
-    } catch {
-      content = "FameX could not finish that. Try again in a moment.";
-    }
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      }).catch(() => null);
-      if (response?.ok) break;
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    }
-  })();
-  after(() => job);
-  return { type: 5, data: { flags: EPHEMERAL } };
+async function finishInteraction(_interaction: Interaction, task: () => Promise<string>) {
+  try {
+    return message(await task());
+  } catch {
+    return message("FameX could not finish that. Try again in a moment.");
+  }
 }
 
 function ticketOpenedText(opened: { error?: string; channelId?: string }) {
