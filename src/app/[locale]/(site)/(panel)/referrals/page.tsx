@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { CopyLink } from "@/components/copy-link";
 import { PageHead } from "@/components/page-head";
-import { bpsToPercent, formatCount, formatPence } from "@/lib/format";
+import { bpsToPercent, formatCompactDate, formatCount, formatPence } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { requireUser } from "@/lib/session";
@@ -47,7 +47,7 @@ export default async function ReferralsPage() {
             {people.map((person) => (
               <div key={person.id} className="border-t border-line py-3">
                 <p className="text-sm">{maskEmail(person.email)}</p>
-                <p className="text-sm text-ink-muted">{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(person.createdAt)}</p>
+                <p className="text-sm text-ink-muted">{formatCompactDate(person.createdAt)}</p>
               </div>
             ))}
           </div>

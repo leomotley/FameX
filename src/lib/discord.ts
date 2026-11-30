@@ -317,7 +317,7 @@ async function staffOrders(user: NonNullable<Awaited<ReturnType<typeof linkedUse
 async function giveBalance(staff: NonNullable<Awaited<ReturnType<typeof linkedUser>>>, target: NonNullable<Awaited<ReturnType<typeof linkedUser>>>, raw: string, reason: string) {
   const trimmed = raw.trim();
   const negative = trimmed.startsWith("-");
-  const amount = parsePoundsToPence(trimmed.replace(/^-/, ""));
+  const amount = parsePoundsToPence(trimmed.replace(/^[+-]/, ""));
   const note = reason.trim();
   if (!note || note.length > 240 || amount == null || amount === 0 || amount > 5_000_000) return message("Enter a reason and an amount up to £50,000, such as 10 or -5.");
   if (hasRole(target.role, "owner") && target.id !== staff.id) return message("That account can only be changed by the owner.");

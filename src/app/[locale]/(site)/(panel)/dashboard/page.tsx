@@ -6,7 +6,7 @@ import { LoyaltyCard } from "@/components/loyalty";
 import { RewardCard } from "@/components/reward-card";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { PlatformIcon } from "@/components/platform-icon";
-import { formatCount, formatPence } from "@/lib/format";
+import { formatCompactDate, formatCount, formatPence } from "@/lib/format";
 import { loyaltyFor } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
 import { rewardState } from "@/lib/rewards";
@@ -172,5 +172,5 @@ function when(date: Date) {
   const diff = Math.round((start.getTime() - day.getTime()) / 86_400_000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(date);
+  return formatCompactDate(date);
 }

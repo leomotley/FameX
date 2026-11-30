@@ -6,6 +6,7 @@ import { PageHead } from "@/components/page-head";
 import { prisma } from "@/lib/db";
 import { enabledPaymentMethods } from "@/lib/payment-methods";
 import { syncPendingPaypalTopUps } from "@/lib/paypal-sync";
+import { formatCompactDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
 export default async function FundsPage({ searchParams }: { searchParams: Promise<{ amount?: string }> }) {
@@ -68,5 +69,5 @@ function groupedPounds(pence: number) {
 }
 
 function when(date: Date) {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(date);
+  return formatCompactDate(date);
 }

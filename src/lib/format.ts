@@ -53,6 +53,15 @@ export function formatShortDate(date: Date) {
   }).format(date);
 }
 
+export function formatCompactDate(date: Date) {
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(date);
+}
+
 export function formatShortDateTime(date: Date) {
   return `${formatShortDate(date)}, ${formatTime(date)}`;
 }
