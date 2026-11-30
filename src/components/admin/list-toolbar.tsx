@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { ListControls } from "@/components/admin/list-controls";
 import { AdminPagination } from "@/components/admin/pagination";
 import type { ListState } from "@/lib/admin-list";
@@ -20,6 +21,7 @@ export function ListToolbar({
   filters: { value: string; label: string }[];
   searchLabel: string;
 }) {
+  const router = useRouter();
   const sortOptions = sorts.flatMap((item) => [
     { value: item.value, dir: "desc" as const, label: `${item.label}, desc` },
     { value: item.value, dir: "asc" as const, label: `${item.label}, asc` },
@@ -42,7 +44,7 @@ export function ListToolbar({
                 if (event.target.value) url.searchParams.set("filter", event.target.value);
                 else url.searchParams.delete("filter");
                 url.searchParams.delete("page");
-                window.location.assign(`${path}${url.search}`);
+                router.push(`${path}${url.search}`);
               }}
             >
               {filters.map((item) => (

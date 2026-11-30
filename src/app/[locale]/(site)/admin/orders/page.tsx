@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/admin/status-pill";
 import { refreshOrdersAction, refundOrderAction } from "@/lib/actions/admin";
 import { listHref, listState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { formatPence, formatShortDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
@@ -166,7 +167,7 @@ export default async function AdminOrdersPage({
                   </td>
                   <td className="px-3 py-3">
                     <Link href={`/admin/customers/${order.userId}`} className="flex items-center gap-2 text-ink">
-                      <img src={order.user.image || avatarFor(order.user.id)} alt="" className="size-8 rounded-full" />
+                      <FxImg src={order.user.image || avatarFor(order.user.id)} alt="" width={32} height={32} className="size-8 rounded-full" />
                       <span className="min-w-0 max-w-[12rem] truncate">{order.user.email}</span>
                     </Link>
                   </td>

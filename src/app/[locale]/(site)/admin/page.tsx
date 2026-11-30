@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { Bars } from "@/components/admin/bars";
 import { PageHeader } from "@/components/admin/page-header";
@@ -37,34 +38,28 @@ function lastDays(count: number) {
   });
 }
 
-async function windowStats(from: Date) {
-  const orders = await prisma.order.findMany({
-    where: { createdAt: { gte: from }, status: { not: "Failed" } },
-    select: { chargePence: true, providerCostUsdCents: true, fxMicros: true },
-  });
-  const charges = orders.reduce((sum, order) => sum + order.chargePence, 0);
-  const cost = orders.reduce((sum, order) => sum + usdCentsToGbpPence(order.providerCostUsdCents, order.fxMicros), 0);
-  return { charges, cost, profit: charges - cost, count: orders.length };
+function windowStats(orders: { createdAt: Date; chargePence: number; providerCostUsdCents: number; fxMicros: number }[], from: Date) {
+  const rows = orders.filter((order) => order.createdAt >= from);
+  const charges = rows.reduce((sum, order) => sum + order.chargePence, 0);
+  const cost = rows.reduce((sum, order) => sum + usdCentsToGbpPence(order.providerCostUsdCents, order.fxMicros), 0);
+  return { charges, cost, profit: charges - cost, count: rows.length };
 }
 
 export default async function AdminHomePage() {
-  await syncPendingPaypalTopUps();
-  const t = await getTranslations("admin");
-  const ordersT = await getTranslations("orders");
+  after(() => syncPendingPaypalTopUps());
+  const [t, ordersT] = await Promise.all([getTranslations("admin"), getTranslations("orders")]);
   const days = lastDays(14);
   const from = since(14);
-  const [today, week, month, toReview, waitingFunds, tickets, balance, recentOrders, signups, customers, finished, statuses] = await Promise.all([
-    windowStats(since(1)),
-    windowStats(since(7)),
-    windowStats(since(30)),
+  const monthFrom = since(30);
+  const [monthOrders, toReview, waitingFunds, tickets, balance, signups, customers, finished, statuses] = await Promise.all([
+    prisma.order.findMany({
+      where: { createdAt: { gte: monthFrom }, status: { not: "Failed" } },
+      select: { createdAt: true, chargePence: true, providerCostUsdCents: true, fxMicros: true },
+    }),
     prisma.topUp.count({ where: { status: "pending", method: { provider: { not: "paypal" } } } }),
     prisma.topUp.count({ where: { status: "pending", method: { provider: "paypal" } } }),
     prisma.ticket.count({ where: { status: "open" } }),
     providerBalance().catch(() => null),
-    prisma.order.findMany({
-      where: { createdAt: { gte: from } },
-      select: { createdAt: true, chargePence: true, status: true, providerCostUsdCents: true, fxMicros: true },
-    }),
     prisma.user.findMany({ where: { createdAt: { gte: from }, role: "customer" }, select: { createdAt: true } }),
     prisma.user.count({ where: { role: "customer" } }),
     prisma.order.findMany({
@@ -75,8 +70,12 @@ export default async function AdminHomePage() {
     }),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
   ]);
+  const today = windowStats(monthOrders, since(1));
+  const week = windowStats(monthOrders, since(7));
+  const month = windowStats(monthOrders, monthFrom);
+  const recentOrders = monthOrders.filter((order) => order.createdAt >= from);
 
-  const activeOrders = recentOrders.filter((order) => order.status !== "Failed");
+  const activeOrders = recentOrders;
   const chargeBars = days.map((day) => ({
     label: day.label,
     value: activeOrders.filter((order) => dayKey(order.createdAt) === day.key).reduce((sum, order) => sum + order.chargePence, 0),

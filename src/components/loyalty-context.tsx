@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import { FxImg } from "./fx-img";
 import { articleFor, type LoyaltySnapshot } from "@/lib/loyalty-levels";
 import { formatPence } from "@/lib/format";
 
@@ -25,7 +26,7 @@ export function LoyaltyPrompt() {
   return (
     <div className="flex items-center gap-3 rounded-[14px] border border-line p-3">
       <span className="grid size-10 shrink-0 place-items-center rounded-[12px]" style={{ background: `${loyalty.color}22` }}>
-        <img src={icon} alt="" width={22} height={22} />
+        <FxImg src={icon} alt="" width={22} height={22} />
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium">

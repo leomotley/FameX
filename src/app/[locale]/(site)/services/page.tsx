@@ -5,7 +5,7 @@ import { PublicFrame } from "@/components/public-frame";
 import { ServiceBrowser } from "@/components/service-browser";
 import { Shell } from "@/components/shell";
 import { SignOutButton } from "@/components/sign-out-button";
-import { prisma } from "@/lib/db";
+import { enabledPaymentMethods } from "@/lib/payment-methods";
 import { ensureAvatar } from "@/lib/avatars";
 import { rewardState } from "@/lib/rewards";
 import { getOptionalUser } from "@/lib/session";
@@ -25,7 +25,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
   const loyalty = user ? await loyaltyFor(user.id) : null;
   const [services, methods, links, t, nav, order, errors, funds, reward] = await Promise.all([
     visibleServices(loyalty?.appliedBps ?? 0),
-    prisma.paymentMethod.findMany({ where: { enabled: true }, orderBy: { sortOrder: "asc" } }),
+    enabledPaymentMethods(),
     user ? recentLinks(user.id) : Promise.resolve([]),
     getTranslations("services"),
     getTranslations("nav"),

@@ -16,7 +16,7 @@ export function RefundButton({ id }: { id: string }) {
           <div className="grid w-[min(24rem,100%)] gap-3 rounded-[16px] border border-line bg-bg p-5" onClick={(event) => event.stopPropagation()}>
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="intent" value="refund" />
-            <p className="text-sm">Refund this order to the customer's balance.</p>
+            <p className="text-sm">Refund this order to the customer&apos;s balance.</p>
             <label className="fx-field">
               <span className="fx-label">Reason</span>
               <input className="fx-input" name="reason" required minLength={2} maxLength={240} />

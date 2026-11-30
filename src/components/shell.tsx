@@ -1,13 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronsLeftRight, ClipboardList, CreditCard, FileText, Gem, House, Layers, LayoutDashboard, List, LogOut, MessageSquare, MoreHorizontal, Plus, ScrollText, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { playSelect, playTap } from "./claim-fx";
+import { FxImg } from "./fx-img";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
+
+function subscribeSidebar(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
+}
+
+function sidebarCollapsed() {
+  return localStorage.getItem("famex-sidebar") === "collapsed";
+}
 
 export function Shell({
   items,
@@ -27,17 +37,19 @@ export function Shell({
   badge?: string;
 }) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const storedCollapsed = useSyncExternalStore(subscribeSidebar, sidebarCollapsed, () => false);
+  const [collapsedOverride, setCollapsedOverride] = useState<boolean | null>(null);
+  const collapsed = collapsedOverride ?? storedCollapsed;
   const [more, setMore] = useState(false);
-  useEffect(() => {
-    setCollapsed(localStorage.getItem("famex-sidebar") === "collapsed");
-  }, []);
+  const [morePath, setMorePath] = useState(pathname);
+  if (pathname !== morePath) {
+    setMorePath(pathname);
+    if (more) setMore(false);
+  }
   function toggleSidebar() {
-    setCollapsed((value) => {
-      const next = !value;
-      localStorage.setItem("famex-sidebar", next ? "collapsed" : "open");
-      return next;
-    });
+    const next = !collapsed;
+    localStorage.setItem("famex-sidebar", next ? "collapsed" : "open");
+    setCollapsedOverride(next);
   }
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -51,9 +63,6 @@ export function Shell({
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
-  useEffect(() => {
-    setMore(false);
-  }, [pathname]);
   const current =
     [...items]
       .sort((a, b) => b.href.length - a.href.length)
@@ -200,7 +209,7 @@ function PhoneBar({
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-line-strong" />
             {account ? (
               <div className="flex items-center gap-3 border-b border-line px-4 py-4">
-                {account.image ? <img src={account.image} alt="" className="size-10 rounded-full" /> : <span className="grid size-10 place-items-center rounded-full bg-bg text-sm">{initial}</span>}
+                {account.image ? <FxImg src={account.image} alt="" width={40} height={40} className="size-10 rounded-full" /> : <span className="grid size-10 place-items-center rounded-full bg-bg text-sm">{initial}</span>}
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{account.name || account.email}</span>
                   <span className="block truncate text-xs text-ink-muted">{account.email}</span>
@@ -300,7 +309,7 @@ function AccountMenu({
   }, [open]);
   function picture() {
     return account.image ? (
-      <img src={account.image} alt="" className="size-8 shrink-0 rounded-lg" />
+      <FxImg src={account.image} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg" />
     ) : (
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-bg text-sm">{initial}</span>
     );

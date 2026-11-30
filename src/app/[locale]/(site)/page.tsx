@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { FxImg } from "@/components/fx-img";
 import Link from "next/link";
 import Script from "next/script";
 import { ArrowUpRight, Check, Clock, Plus, RefreshCw, Zap } from "lucide-react";
@@ -117,7 +118,7 @@ export default async function HomePage() {
                     <blockquote className="text-[17px] leading-normal">{review.quote}</blockquote>
                     <figcaption className="flex items-center gap-3">
                       {"img" in review ? (
-                        <img src={`/reviews/${review.img}`} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full object-cover" />
+                        <FxImg src={`/reviews/${review.img}`} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full object-cover" />
                       ) : (
                         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-raised text-[15px] font-semibold uppercase">{review.initial}</span>
                       )}
@@ -242,7 +243,7 @@ function HeroGraphic() {
       </div>
       <div className="absolute bottom-16 left-2 flex items-center rounded-full border border-line bg-bg py-2 pl-2 pr-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.18)]">
         {["01", "04", "05", "03", "06"].map((id) => (
-          <img key={id} src={`/avatars/png/famex-avatar-${id}-${avatarName[id]}.png`} alt="" className="-ml-3 size-10 rounded-full object-cover shadow-[0_0_0_3px_var(--bg)] first:ml-0" />
+          <FxImg key={id} src={`/avatars/png/famex-avatar-${id}-${avatarName[id]}.png`} alt="" width={40} height={40} className="-ml-3 size-10 rounded-full object-cover shadow-[0_0_0_3px_var(--bg)] first:ml-0" />
         ))}
         <span className="-ml-3 grid size-10 place-items-center rounded-full bg-accent text-accent-ink shadow-[0_0_0_3px_var(--bg)]">
           <Plus size={18} strokeWidth={2.5} />
@@ -278,7 +279,7 @@ function FollowerArt() {
   return (
     <span className="relative block h-[220px] w-[310px] max-w-full scale-90 sm:h-[250px] sm:scale-100">
       {faces.map(([place, id, name]) => (
-        <img key={id} src={`/avatars/png/famex-avatar-${id}-${name}.png`} alt="" className={`absolute rounded-full object-cover shadow-[0_0_0_3px_var(--bg)] ${place}`} />
+        <FxImg key={id} src={`/avatars/png/famex-avatar-${id}-${name}.png`} alt="" width={40} height={40} className={`absolute rounded-full object-cover shadow-[0_0_0_3px_var(--bg)] ${place}`} />
       ))}
       <span className="absolute left-[104px] top-[200px] inline-flex h-[38px] items-center gap-2 rounded-full bg-accent px-4 font-mono text-base text-accent-ink">
         <Plus size={16} strokeWidth={2.5} />

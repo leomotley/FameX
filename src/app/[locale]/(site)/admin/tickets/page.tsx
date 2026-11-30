@@ -9,6 +9,7 @@ import { SortHead } from "@/components/admin/sort-head";
 import { StatusPill } from "@/components/admin/status-pill";
 import { listHref, listState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { RoleChip } from "@/components/role-chip";
 import { formatShortDateTime } from "@/lib/format";
 import { accountRole, supportPriority } from "@/lib/loyalty-levels";
@@ -142,7 +143,7 @@ export default async function AdminTicketsPage({
                 </td>
                 <td className="px-3 py-3">
                   <Link href={`/admin/customers/${ticket.userId}`} className="flex items-center gap-2 text-ink">
-                    <img src={ticket.user.image || avatarFor(ticket.user.id)} alt="" className="size-8 rounded-full" />
+                    <FxImg src={ticket.user.image || avatarFor(ticket.user.id)} alt="" width={32} height={32} className="size-8 rounded-full" />
                     <span className="min-w-0 max-w-[12rem] truncate">{ticket.user.email}</span>
                   </Link>
                 </td>

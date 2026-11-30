@@ -8,6 +8,7 @@ import { TicketText, discordMentionIds } from "@/components/ticket-text";
 import { ReplyForm } from "@/components/ticket-form";
 import { closeTicketAction, reopenTicketAction } from "@/lib/actions/support";
 import { avatarFor, ensureAvatar } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { formatShortDateTime } from "@/lib/format";
 import { discordTicketUrl, ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
@@ -94,7 +95,7 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
               return (
                 <article key={message.id} className="rounded-[16px] border border-line bg-surface p-4">
                   <div className="flex items-start gap-3">
-                    <img src={picture} alt="" className="size-9 shrink-0 rounded-full" />
+                    <FxImg src={picture} alt="" width={36} height={36} className="size-9 shrink-0 rounded-full" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-medium">{name}</p>
@@ -130,7 +131,7 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
           <div className="rounded-[16px] border border-line bg-surface p-4">
             <h2 className="h3">Customer</h2>
             <div className="mt-4 flex items-center gap-3">
-              <img src={customerAvatar} alt="" className="size-12 rounded-full" />
+              <FxImg src={customerAvatar} alt="" width={48} height={48} className="size-12 rounded-full" />
               <div className="min-w-0">
                 <p className="truncate font-medium">{ticket.user.name || "Customer"}</p>
                 <p className="mt-1"><RoleChip role={accountRole(ticket.user)} /></p>

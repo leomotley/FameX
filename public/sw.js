@@ -3,12 +3,13 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
-});
-
-self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api") || url.pathname.startsWith("/admin")) return;
-  event.respondWith(fetch(event.request));
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+      const windows = await self.clients.matchAll({ type: "window" });
+      await self.registration.unregister();
+      await Promise.all(windows.map((client) => client.navigate(client.url)));
+    })(),
+  );
 });

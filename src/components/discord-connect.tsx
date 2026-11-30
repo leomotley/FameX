@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FxImg } from "./fx-img";
 import { DiscordOAuthButton } from "@/components/discord-oauth-button";
 import { discordUnlinkAction, type DiscordState } from "@/lib/actions/discord";
 
@@ -20,7 +21,7 @@ export function DiscordConnect({
     <div className="mt-4 grid gap-3">
       {linkedName ? (
         <p className="flex items-center gap-2 text-sm text-ink">
-          {avatarUrl ? <img src={avatarUrl} alt="" className="size-6 rounded-full" /> : null}
+          {avatarUrl ? <FxImg src={avatarUrl} alt="" width={24} height={24} className="size-6 rounded-full" /> : null}
           Connected as {linkedName}
         </p>
       ) : (

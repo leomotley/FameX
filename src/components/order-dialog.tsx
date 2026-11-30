@@ -37,9 +37,23 @@ export function OrderDialog({
   const maximum = Math.max(service.max, minimum);
   const [quantity, setQuantity] = useState(presets[0] ?? minimum);
   const [quantityDraft, setQuantityDraft] = useState<string | null>(null);
-  const [link, setLink] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
-  const [savedLinks, setSavedLinks] = useState(links);
+  const [savedLinks, setSavedLinks] = useState(() => (typeof window === "undefined" ? links : uniqueLinks([...readLinks(), ...links])));
+  const [link, setLink] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const merged = uniqueLinks([...readLinks(), ...links]);
+    return merged.find((item) => linkMatches(service.platform, item)) ?? "";
+  });
+  const [linksKey, setLinksKey] = useState(() => `${service.platform}:${links.join("|")}`);
+  const nextLinksKey = `${service.platform}:${links.join("|")}`;
+  if (nextLinksKey !== linksKey) {
+    const stored = typeof window !== "undefined" ? readLinks() : [];
+    const merged = uniqueLinks([...stored, ...links]);
+    setLinksKey(nextLinksKey);
+    setSavedLinks(merged);
+    const match = merged.find((item) => linkMatches(service.platform, item));
+    if (match) setLink(match);
+  }
   const [idempotencyKey] = useState(() => crypto.randomUUID().replace(/-/g, ""));
   const loyalty = useLoyalty();
   const charge = chargeForQuantity(quantity, service.ratePence);
@@ -62,13 +76,6 @@ export function OrderDialog({
     router.refresh();
     onClose();
   }, [balancePence, onClose, router, state.balancePence, state.notice, state.number]);
-  useEffect(() => {
-    const stored = readLinks();
-    const merged = uniqueLinks([...stored, ...links]);
-    setSavedLinks(merged);
-    const match = merged.find((item) => linkMatches(service.platform, item));
-    if (match) setLink(match);
-  }, [links, service.platform]);
   function keepLink(value: string) {
     const trimmed = value.trim();
     if (!/^https?:\/\//i.test(trimmed)) return;

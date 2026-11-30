@@ -7,6 +7,7 @@ import { Shell } from "@/components/shell";
 import { SignOutButton } from "@/components/sign-out-button";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { prisma } from "@/lib/db";
+import { enabledPaymentMethods } from "@/lib/payment-methods";
 import { ensureAvatar } from "@/lib/avatars";
 import { ensureWelcome, rewardState } from "@/lib/rewards";
 import { MaintenanceNotice } from "@/components/maintenance";
@@ -21,11 +22,19 @@ import { claimReferral } from "@/lib/referral";
 import { getSettings } from "@/lib/settings";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const [user, viewing, settings] = await Promise.all([requireUser(), impersonation(), getSettings()]);
+  const [user, viewing, settings, t, order, funds, errors] = await Promise.all([
+    requireUser(),
+    impersonation(),
+    getSettings(),
+    getTranslations("nav"),
+    getTranslations("order"),
+    getTranslations("funds"),
+    getTranslations("errors"),
+  ]);
   if (!viewing) await claimReferral(user.id).catch(() => undefined);
   const closed = settings.maintenance && !isStaff(user.role);
-  const image = await ensureAvatar(user.id, user.image);
-  const [welcome, reward, loyalty, finished] = await Promise.all([
+  const [image, welcome, reward, loyalty, finished, methods] = await Promise.all([
+    ensureAvatar(user.id, user.image),
     ensureWelcome(user.id),
     rewardState(user.id),
     loyaltyFor(user.id),
@@ -35,13 +44,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       take: 5,
       include: { service: true },
     }),
-  ]);
-  const [t, order, funds, errors, methods] = await Promise.all([
-    getTranslations("nav"),
-    getTranslations("order"),
-    getTranslations("funds"),
-    getTranslations("errors"),
-    prisma.paymentMethod.findMany({ where: { enabled: true }, orderBy: { sortOrder: "asc" } }),
+    enabledPaymentMethods(),
   ]);
   const askDiscord = !viewing && !user.discordId && (await cookies()).get("fx_discord_prompt")?.value === "1";
   const inviteUrl = askDiscord ? await famexInviteUrl() : "";

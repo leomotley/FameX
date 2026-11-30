@@ -238,7 +238,10 @@ model Order {
   refills              Refill[]
 
   @@index([userId, createdAt])
+  @@index([userId, status])
   @@index([status])
+  @@index([createdAt])
+  @@index([completedAt])
 }
 
 model Refill {
@@ -283,6 +286,7 @@ model TopUp {
 
   @@index([status, createdAt])
   @@index([userId])
+  @@index([userId, status])
 }
 
 model LedgerEntry {

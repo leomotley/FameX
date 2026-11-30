@@ -11,7 +11,8 @@ import { depositFeePence } from "../money";
 import { getSettings } from "../settings";
 import { isStaff } from "../roles";
 import { requireStaff, requireUser } from "../session";
-import { loyaltyFor } from "../loyalty";
+import { loyaltyFor, noteLoyaltyStale } from "../loyalty";
+import { invalidatePaymentMethods } from "../payment-methods";
 import { notifyUser } from "../discord-notify";
 import { syncDiscordRolesForUser } from "../discord-roles";
 
@@ -89,7 +90,10 @@ export async function settleTopUp(id: string) {
     if (!current || current.status !== "pending") return null;
     const claimed = await tx.topUp.updateMany({ where: { id, status: "pending" }, data: { status: "approved", decidedAt: new Date() } });
     if (claimed.count !== 1) return null;
-    await tx.user.update({ where: { id: current.userId }, data: { balancePence: { increment: current.amountPence } } });
+    await tx.user.update({
+      where: { id: current.userId },
+      data: { balancePence: { increment: current.amountPence }, loyaltyPence: { increment: current.amountPence } },
+    });
     await tx.ledgerEntry.create({
       data: { userId: current.userId, amountPence: current.amountPence, reason: "topup", refType: "topup", refId: id },
     });
@@ -115,6 +119,7 @@ export async function settleTopUp(id: string) {
     return current.userId;
   });
   if (userId) {
+    noteLoyaltyStale(userId);
     await loyaltyFor(userId).catch(() => undefined);
     await syncDiscordRolesForUser(userId).catch(() => undefined);
     const topUp = await prisma.topUp.findUnique({ where: { id }, select: { amountPence: true, userId: true } });
@@ -167,6 +172,7 @@ export async function startPaypalAction(_state: FundState, formData: FormData): 
   }
   if (checkout.sandbox !== method.sandbox) {
     await prisma.paymentMethod.update({ where: { id: method.id }, data: { sandbox: checkout.sandbox } });
+    invalidatePaymentMethods();
   }
   await prisma.topUp.update({ where: { id: topUp.id }, data: { reference: checkout.id } });
   redirect(checkout.approve);

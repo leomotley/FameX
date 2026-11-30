@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { closeTicketAction } from "@/lib/actions/support";
 import { ReplyForm } from "@/components/ticket-form";
 import { ensureAvatar } from "@/lib/avatars";
+import { FxImg } from "./fx-img";
 import { formatDateTime } from "@/lib/format";
 import { discordMentionIds, TicketText } from "@/components/ticket-text";
 import { discordTicketUrl, ticketNumberLabel } from "@/lib/ticket-number";
@@ -51,7 +52,7 @@ export async function TicketThread({ ticketId }: { ticketId: string }) {
           return (
             <article key={message.id} className="flex gap-3 rounded-[16px] border border-line bg-surface p-4">
               {picture ? (
-                <img src={picture} alt="" className="size-8 shrink-0 rounded-full" />
+                <FxImg src={picture} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full" />
               ) : (
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-bg text-sm">{initial}</span>
               )}

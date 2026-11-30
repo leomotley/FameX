@@ -19,18 +19,17 @@ export default async function DashboardPage() {
   month.setDate(1);
   month.setHours(0, 0, 0, 0);
   const open = ["Pending", "Queued", "Sending", "In progress", "Processing"];
-  const [t, ordersT, reward, fresh, orders, inProgress, completed, spent, loyalty] = await Promise.all([
+  const [t, ordersT, reward, orders, inProgress, completed, spent, loyalty] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("orders"),
     rewardState(user.id),
-    prisma.user.findUnique({ where: { id: user.id } }),
     prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5, include: { service: true } }),
     prisma.order.count({ where: { userId: user.id, status: { in: open } } }),
     prisma.order.count({ where: { userId: user.id, status: { in: ["Completed", "Partial"] } } }),
     prisma.order.aggregate({ where: { userId: user.id, createdAt: { gte: month }, status: { notIn: ["Canceled", "Cancelled", "Refunded", "Failed"] } }, _sum: { chargePence: true } }),
     loyaltyFor(user.id),
   ]);
-  const balance = fresh?.balancePence ?? user.balancePence;
+  const balance = user.balancePence;
   return (
     <section>
       <PageHead title={t("title")} balancePence={balance} />

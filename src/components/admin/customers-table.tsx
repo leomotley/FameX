@@ -8,6 +8,7 @@ import { SortHead } from "@/components/admin/sort-head";
 import { impersonateAction, setUserAccessAction } from "@/lib/actions/admin";
 import { listHref, type ListState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
+import { FxImg } from "../fx-img";
 import { ThemeIcon } from "@/components/theme-icon";
 
 export type CustomerRow = {
@@ -146,8 +147,8 @@ export function CustomersTable({
                     <input type="checkbox" checked={on} onChange={() => toggle(user.id)} aria-label={`Select ${user.name}`} className="accent-[var(--accent)]" />
                   </td>
                   <td className="px-3 py-3">
-                    <Link href={`/admin/customers/${user.id}`} className="flex items-center gap-3 text-ink">
-                      <img src={user.image || avatarFor(user.id)} alt="" className="size-8 rounded-full" />
+                    <Link href={`/admin/customers/${user.id}`} prefetch={false} className="flex items-center gap-3 text-ink">
+                      <FxImg src={user.image || avatarFor(user.id)} alt="" width={32} height={32} className="size-8 rounded-full" />
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{user.name}</span>
                         <span className="block truncate text-xs text-ink-muted">

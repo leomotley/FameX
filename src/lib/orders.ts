@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { Prisma, Service } from "@prisma/client";
 import { featuredService } from "./catalogue-name";
 import { isStaff } from "./roles";
@@ -163,7 +164,9 @@ async function refund(orderId: string, userId: string, chargePence: number, prov
 }
 
 export async function placeOrder(input: OrderInput): Promise<OrderResult> {
-  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(input.idempotencyKey)) return { ok: false, error: "invalid" };
+  const idempotencyKey = input.idempotencyKey.trim() || randomBytes(16).toString("hex");
+  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(idempotencyKey)) return { ok: false, error: "invalid" };
+  input = { ...input, idempotencyKey };
 
   const existing = await prisma.order.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { FxImg } from "./fx-img";
 
 function subscribe(onStoreChange: () => void) {
   const root = document.documentElement;
@@ -30,5 +31,5 @@ export function ThemeIcon({
 }) {
   const theme = useSyncExternalStore(subscribe, getTheme, () => "dark" as const);
   const src = theme === "light" ? light || dark : dark;
-  return <img src={src} alt="" width={size} height={size} className={`shrink-0 ${className}`} style={{ width: size, height: size }} />;
+  return <FxImg src={src} alt="" width={size} height={size} className={`shrink-0 ${className}`} />;
 }

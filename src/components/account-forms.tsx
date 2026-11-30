@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { changePasswordAction, createApiKeyAction, disableTwoFactorAction, enableTwoFactorAction, type AccountState } from "@/lib/actions/account";
 import { useFormTone } from "./claim-fx";
+import { FxImg } from "./fx-img";
 import { Field, TextInput } from "./ui/field";
 
 export function PasswordForm({ labels, errors, hasPassword }: { labels: { current: string; password: string; submit: string; done: string }; errors: Record<string, string>; hasPassword: boolean }) {
@@ -56,9 +57,9 @@ export function TwoFactorForm({
   const [off, disable] = useActionState(disableTwoFactorAction, {} as AccountState);
   const [setup, setSetup] = useState<{ qr: string; codes: string[] } | null>(null);
   const router = useRouter();
-  useEffect(() => {
-    if (state.totpUri && state.backupCodes) setSetup({ qr: state.totpUri, codes: state.backupCodes });
-  }, [state.backupCodes, state.totpUri]);
+  if (state.totpUri && state.backupCodes && setup?.qr !== state.totpUri) {
+    setSetup({ qr: state.totpUri, codes: state.backupCodes });
+  }
   useFormTone(state.error || off.error);
   useEffect(() => {
     if (state.notice === "enabled" || off.notice === "disabled") router.refresh();
@@ -88,7 +89,7 @@ export function TwoFactorForm({
       )}
       {setup ? (
         <>
-          <img src={setup.qr} alt="" width={240} height={240} className="rounded-[16px] border border-line" />
+          <FxImg src={setup.qr} alt="" width={240} height={240} className="rounded-[16px] border border-line" />
           <Field label={labels.code}>
             <TextInput name="code" inputMode="numeric" autoComplete="one-time-code" required invalid={Boolean(state.error)} aria-invalid={Boolean(state.error)} />
           </Field>

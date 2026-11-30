@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "./auth";
@@ -7,16 +8,16 @@ import { touchPresence } from "./session-log";
 
 const VIEW_COOKIE = "fx_view";
 
-export async function getRealUser() {
+export const getRealUser = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!user || user.banned || user.disabled) return null;
   void touchPresence(user);
   return user;
-}
+});
 
-async function viewedUser(real: { id: string; role: string }) {
+const viewedUser = cache(async (real: { id: string; role: string }) => {
   if (!isStaff(real.role)) return null;
   const id = (await cookies()).get(VIEW_COOKIE)?.value;
   if (!id || id === real.id) return null;
@@ -24,7 +25,7 @@ async function viewedUser(real: { id: string; role: string }) {
   if (!target || target.banned) return null;
   if (target.role !== "customer" && target.role !== "helper" && target.role !== "reseller" && real.role !== "owner") return null;
   return target;
-}
+});
 
 export async function impersonation() {
   const real = await getRealUser();

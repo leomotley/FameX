@@ -14,6 +14,7 @@ import { DiscordConnect } from "@/components/discord-connect";
 import { DiscordRoleList } from "@/components/discord-role-list";
 import { syncDiscordRolesForUser } from "@/lib/discord-roles";
 import { AVATARS, ensureAvatar, isAvatar } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { discordOAuthEnabled } from "@/lib/auth";
 import { isStaff } from "@/lib/roles";
 import { discordConfig } from "@/lib/discord";
@@ -93,7 +94,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <div className="grid gap-4">
       <article className="flex items-center justify-between gap-4 rounded-[16px] border border-line bg-surface p-4">
         <span className="flex min-w-0 items-center gap-3">
-          <img src={!picture || isAvatar(picture) ? discordAvatar || picture : picture} alt="" className="size-12 rounded-full" />
+          <FxImg src={!picture || isAvatar(picture) ? discordAvatar || picture : picture} alt="" width={48} height={48} className="size-12 rounded-full" />
           <span className="min-w-0">
             <span className="block truncate font-medium">{displayName}</span>
             <span className="block truncate text-sm text-ink-muted">{user.email}</span>

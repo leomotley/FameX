@@ -69,6 +69,7 @@
     "rate": "Too many attempts. Try again later.",
     "closed": "Registration is closed.",
     "invalid": "Check the details and try again.",
+    "saved": "Password saved. Sign in with that email and password.",
     "link": "That link isn't valid. Enter a full link, starting with https://",
     "quantity": "That quantity isn't available for this service.",
     "insufficient": "Your balance doesn't cover this order.",

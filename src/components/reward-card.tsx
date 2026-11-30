@@ -38,7 +38,7 @@ export function RewardCard({
         ))}
       </div>
       {done ? <p className="mt-4 text-sm text-ink-muted">Come back tomorrow for {formatPence(tomorrowAmount)}.</p> : null}
-      {!done && capped ? <p className="mt-4 text-sm text-ink-muted">This month's reward limit is used.</p> : null}
+      {!done && capped ? <p className="mt-4 text-sm text-ink-muted">This month&apos;s reward limit is used.</p> : null}
       {!done && !capped ? (
         <button
           type="button"

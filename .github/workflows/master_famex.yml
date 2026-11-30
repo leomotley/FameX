@@ -25,6 +25,8 @@ jobs:
           cache: npm
 
       - name: Install, generate, lint, typecheck, and build
+        env:
+          NEXT_PUBLIC_BUILD_ID: ${{ github.sha }}
         run: |
           npm ci
           npx prisma generate

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, CircleMinus, RefreshCw } from "lucide-react";
 import { compareCatalogue, comparePlatforms, serviceHeadings } from "@/lib/catalogue-name";
@@ -86,14 +86,18 @@ export function ServiceBrowser({
     [services],
   );
   const offerings = useMemo(() => [...new Set(services.map((service) => service.offering))].sort((a, b) => a.localeCompare(b, "en-GB")), [services]);
-  const visible = services
-    .filter((service) => {
-      if (platform !== "all" && service.platform !== platform) return false;
-      if (!offeringMatches(service.offering, offering)) return false;
-      const needle = query.trim().toLowerCase();
-      return !needle || `${service.name} ${service.detail} ${service.platform} ${service.offering}`.toLowerCase().includes(needle);
-    })
-    .sort(compareCatalogue);
+  const visible = useMemo(
+    () =>
+      services
+        .filter((service) => {
+          if (platform !== "all" && service.platform !== platform) return false;
+          if (!offeringMatches(service.offering, offering)) return false;
+          const needle = query.trim().toLowerCase();
+          return !needle || `${service.name} ${service.detail} ${service.platform} ${service.offering}`.toLowerCase().includes(needle);
+        })
+        .sort(compareCatalogue),
+    [offering, platform, query, services],
+  );
   const pageSize = 8;
   const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const safePage = Math.min(page, pages - 1);
@@ -102,19 +106,16 @@ export function ServiceBrowser({
     const labels = serviceHeadings(visible);
     return new Map(visible.map((item, index) => [item.id, labels[index]]));
   }, [visible]);
-  useEffect(() => {
-    setPage(0);
-  }, [query, platform, offering]);
 
   return (
     <div className="grid min-w-0 max-w-full grid-cols-1 gap-6">
       <div className="flex items-center gap-2">
-        <TextInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={labels.search} aria-label={labels.search} />
+        <TextInput value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder={labels.search} aria-label={labels.search} />
         <FilterMenu
           label="Filters"
           groups={[
-            { id: "platform", title: labels.platform, value: platform, onChange: setPlatform, options: [{ value: "all", label: labels.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item, icon: item }))] },
-            { id: "type", title: labels.type, value: offering, onChange: setOffering, options: typeOptions(offerings, labels.allTypes) },
+            { id: "platform", title: labels.platform, value: platform, onChange: (value) => { setPlatform(value); setPage(0); }, options: [{ value: "all", label: labels.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item, icon: item }))] },
+            { id: "type", title: labels.type, value: offering, onChange: (value) => { setOffering(value); setPage(0); }, options: typeOptions(offerings, labels.allTypes) },
           ]}
         />
       </div>

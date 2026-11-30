@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { prisma } from "./db";
 import { formatPence } from "./format";
@@ -45,9 +46,20 @@ async function rewardAlreadyUsedOnNetwork(userId: string, ip: string, day: strin
   return Boolean(bySignup || byClaim);
 }
 
+const welcomed = new Set<string>();
+
 export async function ensureWelcome(userId: string) {
+  if (welcomed.has(userId)) return { granted: false as const, amountPence: 0 };
   const settings = await getSettings();
-  if (!settings.rewardsEnabled || settings.rewardWelcomePence <= 0) return { granted: false as const, amountPence: 0 };
+  if (!settings.rewardsEnabled || settings.rewardWelcomePence <= 0) {
+    welcomed.add(userId);
+    return { granted: false as const, amountPence: 0 };
+  }
+  const existing = await prisma.rewardClaim.findUnique({ where: { userId_day: { userId, day: "welcome" } }, select: { id: true } });
+  if (existing) {
+    welcomed.add(userId);
+    return { granted: false as const, amountPence: 0 };
+  }
   const ip = await requestIp();
   if (await rewardAlreadyUsedOnNetwork(userId, ip, "welcome")) return { granted: false as const, amountPence: 0 };
   try {
@@ -61,12 +73,15 @@ export async function ensureWelcome(userId: string) {
       });
     });
   } catch {
+    const raced = await prisma.rewardClaim.findUnique({ where: { userId_day: { userId, day: "welcome" } }, select: { id: true } });
+    if (raced) welcomed.add(userId);
     return { granted: false as const, amountPence: 0 };
   }
+  welcomed.add(userId);
   return { granted: true as const, amountPence: settings.rewardWelcomePence };
 }
 
-export async function rewardState(userId: string) {
+export const rewardState = cache(async (userId: string) => {
   const settings = await getSettings();
   const ladder = rewardLadder(settings.rewardLadder);
   const day = londonDay();
@@ -106,7 +121,7 @@ export async function rewardState(userId: string) {
     line,
     marks: Array.from({ length: 7 }, (_, index) => index < (today ? displayDay : displayDay - 1)),
   };
-}
+});
 
 export async function removeRewardClaim(claimId: string) {
   const claim = await prisma.rewardClaim.findUnique({ where: { id: claimId } });

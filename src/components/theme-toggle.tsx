@@ -1,15 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 
-export function ThemeToggle({ darkLabel, lightLabel, menu = false, boxed = false, sheet = false }: { darkLabel: string; lightLabel: string; menu?: boolean; boxed?: boolean; sheet?: boolean }) {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+function subscribe(onStoreChange: () => void) {
+  const root = document.documentElement;
+  const observer = new MutationObserver(onStoreChange);
+  observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
 
-  useEffect(() => {
-    const current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
-    setTheme(current);
-  }, []);
+function getTheme(): "dark" | "light" {
+  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+}
+
+export function ThemeToggle({ darkLabel, lightLabel, menu = false, boxed = false, sheet = false }: { darkLabel: string; lightLabel: string; menu?: boolean; boxed?: boolean; sheet?: boolean }) {
+  const theme = useSyncExternalStore(subscribe, getTheme, () => "dark" as const);
 
   function toggle() {
     const next = theme === "dark" ? "light" : "dark";
@@ -21,7 +31,6 @@ export function ThemeToggle({ darkLabel, lightLabel, menu = false, boxed = false
       node.setAttribute("content", color);
     });
     localStorage.setItem("theme", next);
-    setTheme(next);
   }
 
   const label = theme === "dark" ? lightLabel : darkLabel;

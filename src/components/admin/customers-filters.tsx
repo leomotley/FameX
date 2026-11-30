@@ -123,11 +123,6 @@ export function CustomersFilters({ path, state }: { path: string; state: ListSta
 
   useEffect(() => {
     if (!open) return;
-    setDraft(applied);
-  }, [open, applied]);
-
-  useEffect(() => {
-    if (!open) return;
     function place() {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -169,7 +164,13 @@ export function CustomersFilters({ path, state }: { path: string; state: ListSta
         type="button"
         className="fx-btn fx-btn-outline fx-btn-sm relative"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setOpen((value) => {
+            const next = !value;
+            if (next) setDraft(applied);
+            return next;
+          });
+        }}
       >
         <ListFilter size={16} strokeWidth={1.5} />
         Filters

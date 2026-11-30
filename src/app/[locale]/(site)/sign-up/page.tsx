@@ -33,10 +33,10 @@ export default async function SignUpPage() {
             <AuthForm
               action={signUpAction}
               submit={t("submitSignUp")}
-              fields={["email", "password"]}
+              fields={["name", "email", "password"]}
               labels={{ name: t("name"), email: t("email"), password: t("password"), code: t("code") }}
-              placeholders={{ email: "you@example.com", password: "At least 8 characters" }}
-              errors={{ credentials: errors("credentials"), rate: errors("rate"), invalid: errors("invalid"), closed: errors("closed"), taken: errors("taken") }}
+              placeholders={{ name: "Your name", email: "you@example.com", password: "At least 8 characters" }}
+              errors={{ credentials: errors("credentials"), rate: errors("rate"), invalid: errors("invalid"), closed: errors("closed"), taken: errors("taken"), saved: errors("saved"), generic: errors("generic") }}
               passwordAutoComplete="new-password"
             />
           </div>

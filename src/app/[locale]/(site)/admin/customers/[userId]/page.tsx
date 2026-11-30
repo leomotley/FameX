@@ -18,6 +18,7 @@ import { SectionPager } from "@/components/admin/section-pager";
 import { StatStrip } from "@/components/admin/stat-strip";
 import { StatusPill } from "@/components/admin/status-pill";
 import { avatarFor } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { PAGE_SIZE } from "@/lib/admin-list";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { bpsToPercent, formatDateTime, formatLastSeen, formatPence, formatShortDate } from "@/lib/format";
@@ -139,7 +140,7 @@ export default async function CustomerPage({
       </Link>
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <img src={avatar} alt="" className="size-14 rounded-[14px]" />
+          <FxImg src={avatar} alt="" width={56} height={56} className="size-14 rounded-[14px]" />
           <div>
             <h1 className="h1">{user.name}</h1>
             <p className="mt-1 text-ink-muted">{user.email}</p>

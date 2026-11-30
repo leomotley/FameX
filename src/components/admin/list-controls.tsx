@@ -23,10 +23,11 @@ export function ListControls({
 }) {
   const router = useRouter();
   const [q, setQ] = useState(state.q);
-
-  useEffect(() => {
+  const [syncedQ, setSyncedQ] = useState(state.q);
+  if (state.q !== syncedQ) {
+    setSyncedQ(state.q);
     setQ(state.q);
-  }, [state.q]);
+  }
 
   useEffect(() => {
     if (q === state.q) return;

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CopyValue } from "@/components/admin/copy-value";
 import { StatusPill } from "@/components/admin/status-pill";
 import { avatarFor } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { decideTopUpAction, reopenTopUpAction } from "@/lib/actions/funds";
 import { syncPaypalTopUp } from "@/lib/paypal-sync";
 import { formatDateTime, formatPence } from "@/lib/format";
@@ -97,7 +98,7 @@ export default async function AdminTopUpPage({ params }: { params: Promise<{ top
               label="Customer"
               value={
                 <Link href={`/admin/customers/${topUp.userId}`} className="inline-flex items-center gap-2 text-ink">
-                  <img src={topUp.user.image || avatarFor(topUp.user.id)} alt="" className="size-6 rounded-full" />
+                  <FxImg src={topUp.user.image || avatarFor(topUp.user.id)} alt="" width={24} height={24} className="size-6 rounded-full" />
                   {topUp.user.email}
                 </Link>
               }

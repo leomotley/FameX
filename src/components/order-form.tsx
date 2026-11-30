@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { ArrowDown, ArrowUp, CircleMinus, RefreshCw } from "lucide-react";
 import { placeOrderAction, type OrderState } from "@/lib/actions/orders";
@@ -112,10 +112,7 @@ export function OrderForm({
     const labels = serviceHeadings(matches);
     return new Map(matches.map((item, index) => [item.id, labels[index]]));
   }, [matches]);
-  useEffect(() => {
-    setPage(0);
-  }, [query, platform, offering]);
-  const service = matches.find((item) => item.id === serviceId) ?? matches[0];
+  const service = services.find((item) => item.id === serviceId) ?? services[0];
   const presets = service ? quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min), service.ratePence) : [];
 
   useFormTone(state.error);
@@ -124,7 +121,7 @@ export function OrderForm({
   const listCharge = service ? chargeForQuantity(billable, service.fullRatePence ?? service.ratePence) : 0;
   const saved = Math.max(0, listCharge - charge);
 
-  if (!service) return null;
+  if (!service) return <p className="text-ink-muted">No services are available.</p>;
 
   const shortfall = Math.max(0, charge - balancePence);
   function choose(item: ServiceView) {
@@ -138,16 +135,17 @@ export function OrderForm({
   const catalogue = (
     <>
       <div className="flex items-center gap-2">
-        <TextInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.search} aria-label={copy.search} />
+        <TextInput value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder={copy.search} aria-label={copy.search} />
         <FilterMenu
           label="Filters"
           groups={[
-            { id: "platform", title: copy.platform, value: platform, onChange: setPlatform, options: [{ value: "all", label: copy.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item }))] },
-            { id: "type", title: copy.type, value: offering, onChange: setOffering, options: [{ value: "all", label: copy.allTypes }, ...offerings.map((item) => ({ value: item, label: item }))] },
+            { id: "platform", title: copy.platform, value: platform, onChange: (value) => { setPlatform(value); setPage(0); }, options: [{ value: "all", label: copy.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item }))] },
+            { id: "type", title: copy.type, value: offering, onChange: (value) => { setOffering(value); setPage(0); }, options: [{ value: "all", label: copy.allTypes }, ...offerings.map((item) => ({ value: item, label: item }))] },
           ]}
         />
       </div>
       <div className="mt-3 grid gap-2">
+        {pageItems.length === 0 ? <p className="rounded-[16px] border border-line bg-surface px-4 py-6 text-sm text-ink-muted">No services match.</p> : null}
         {pageItems.map((item) => {
           const selected = item.id === service.id;
           return (

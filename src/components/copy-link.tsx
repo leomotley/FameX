@@ -1,15 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Copy, Share } from "lucide-react";
+
+function subscribe() {
+  return () => {};
+}
+
+function getCanShare() {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
 
 export function CopyLink({ value, copy, copied }: { value: string; copy: string; copied: string }) {
   const [done, setDone] = useState(false);
-  const [canShare, setCanShare] = useState(false);
+  const canShare = useSyncExternalStore(subscribe, getCanShare, () => false);
   const label = done ? copied : copy;
-  useEffect(() => {
-    setCanShare(typeof navigator.share === "function");
-  }, []);
   return (
     <div className="mt-2 grid gap-2">
       <input className="fx-input fx-well min-w-0" readOnly value={value} aria-label={copy} />

@@ -105,8 +105,6 @@ export async function signInAction(_state: AuthState, formData: FormData): Promi
 export async function signUpAction(_state: AuthState, formData: FormData): Promise<AuthState> {
   const headerStore = await headers();
   const ip = clientIp(headerStore);
-  // Honeypot: bots fill hidden fields; humans never see them
-  if (String(formData.get("company_website") ?? "").trim()) return { error: "invalid" };
   if (!rateLimit(`signup:${ip}`, 2, 60 * 60_000).ok || !rateLimit(`signup-day:${ip}`, 3, 24 * 60 * 60_000).ok) return { error: "rate" };
   const settings = await getSettings();
   if (settings.maintenance || !settings.registrationOpen) return { error: "closed" };
@@ -114,11 +112,12 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
   const email = emailOf(formData);
   const password = String(formData.get("password") ?? "");
   const local = email.split("@")[0]?.replace(/[._+-]+/g, " ").trim() ?? "";
-  const name = (String(formData.get("name") ?? "").trim() || local).slice(0, 80);
+  const typedName = String(formData.get("name") ?? "").trim().slice(0, 80);
+  const name = typedName || local.slice(0, 80) || "Member";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 128 || name.length < 1) {
     return { error: "invalid" };
   }
-  if (disposableEmail(email) || suspiciousSignupName(name, email)) return { error: "invalid" };
+  if (disposableEmail(email) || (typedName && suspiciousSignupName(typedName, email))) return { error: "invalid" };
   // Dotted Gmail traps like s.te.l.l.a.bawerte@gmail.com are almost always farms
   const rawLocal = email.split("@")[0] ?? "";
   if (email.endsWith("@gmail.com") && (rawLocal.match(/\./g) || []).length >= 3) return { error: "invalid" };
@@ -137,7 +136,7 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
       redirect("/dashboard");
     } catch (error) {
       if (redirectError(error)) throw error;
-      return { error: "invalid" };
+      return { error: "saved" };
     }
   }
   if (ip && ip !== "local") {
@@ -168,7 +167,7 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
     if (redirectError(error)) throw error;
     const message = error instanceof Error ? error.message.toLowerCase() : "";
     if (message.includes("exist")) return { error: "taken" };
-    return { error: "invalid" };
+    return { error: "generic" };
   }
 }
 

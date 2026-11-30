@@ -1,6 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidateContent } from "@/lib/content";
+import { invalidatePaymentMethods } from "@/lib/payment-methods";
+import { invalidateSettings } from "@/lib/settings";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "../auth";
@@ -333,6 +336,7 @@ export async function savePaymentMethodAction(formData: FormData) {
   if (id) await prisma.paymentMethod.update({ where: { id }, data });
   else await prisma.paymentMethod.create({ data });
   await audit(owner.id, "paymentMethod.save", id || "new", name);
+  invalidatePaymentMethods();
   revalidatePath("/admin/payments");
   revalidatePath("/admin/payments/methods");
   revalidatePath("/funds");
@@ -359,6 +363,7 @@ export async function setPaymentMethodEnabledAction(formData: FormData) {
   if (!method) return;
   await prisma.paymentMethod.update({ where: { id }, data: { enabled } });
   await audit(owner.id, enabled ? "paymentMethod.enable" : "paymentMethod.disable", id, method.name);
+  invalidatePaymentMethods();
   revalidatePath("/admin/payments");
   revalidatePath("/admin/payments/methods");
   revalidatePath("/funds");
@@ -373,6 +378,7 @@ export async function deletePaymentMethodAction(_state: { error?: string }, form
   if (used > 0) return { error: "This method has payments, so it stays on record. Turn it off instead." };
   await prisma.paymentMethod.delete({ where: { id } });
   await audit(owner.id, "paymentMethod.delete", id, method.name);
+  invalidatePaymentMethods();
   revalidatePath("/admin/payments");
   revalidatePath("/admin/payments/methods");
   revalidatePath("/funds");
@@ -425,6 +431,7 @@ export async function saveSettingsAction(_state: AdminState, formData: FormData)
     },
   });
   await audit(owner.id, "settings.update", "settings");
+  invalidateSettings();
   revalidatePath("/admin/settings");
   revalidatePath("/", "layout");
   revalidatePath("/");
@@ -463,6 +470,7 @@ export async function saveContentAction(_state: AdminState, formData: FormData):
     entries.map(([key, value]) => prisma.contentBlock.upsert({ where: { key }, create: { key, value }, update: { value } })),
   );
   await audit(owner.id, "content.update", "content");
+  invalidateContent();
   revalidatePath("/");
   revalidatePath("/admin/content");
   return { notice: "saved" };

@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { X } from "lucide-react";
 import { adjustBalanceAction } from "@/lib/actions/admin";
 import { formatPence } from "@/lib/format";
+import { FxImg } from "../fx-img";
 import { toast } from "../toast";
 
 function parseDelta(raw: string) {
@@ -30,18 +31,19 @@ export function BalanceAdjust({
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const [state, action, pending] = useActionState(adjustBalanceAction, null);
+  const [state, formAction, pending] = useActionState(async (_prev: { ok: boolean } | null, formData: FormData) => {
+    const result = await adjustBalanceAction(_prev, formData);
+    if (result?.ok) {
+      setOpen(false);
+      setAmount("");
+      setReason("");
+      toast("Balance updated.");
+    }
+    return result;
+  }, null);
   const delta = parseDelta(amount);
   const ready = delta != null && delta !== 0 && reason.trim().length >= 2;
   const next = delta == null ? balancePence : balancePence + delta;
-
-  useEffect(() => {
-    if (!state?.ok) return;
-    setOpen(false);
-    setAmount("");
-    setReason("");
-    toast("Balance updated.");
-  }, [state]);
 
   return (
     <>
@@ -50,7 +52,7 @@ export function BalanceAdjust({
       </button>
       {open ? (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4 backdrop-blur-md">
-          <form action={action} className="grid w-[min(26rem,100%)] gap-4 rounded-[16px] border border-line bg-bg p-5" role="dialog" aria-modal="true" aria-labelledby="balance-adjust-title">
+          <form action={formAction} className="grid w-[min(26rem,100%)] gap-4 rounded-[16px] border border-line bg-bg p-5" role="dialog" aria-modal="true" aria-labelledby="balance-adjust-title">
             <input type="hidden" name="userId" value={userId} />
             <div className="flex items-start justify-between gap-3">
               <h2 id="balance-adjust-title" className="h3">
@@ -62,7 +64,7 @@ export function BalanceAdjust({
             </div>
             {userName ? (
               <div className="flex items-center gap-3">
-                {userImage ? <img src={userImage} alt="" className="size-10 rounded-lg" /> : null}
+                {userImage ? <FxImg src={userImage} alt="" width={40} height={40} className="size-10 rounded-lg" /> : null}
                 <div className="min-w-0">
                   <p className="truncate font-medium">{userName}</p>
                   <p className="truncate text-sm text-ink-muted">{userEmail}</p>

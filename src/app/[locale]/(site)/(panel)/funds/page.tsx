@@ -1,17 +1,19 @@
 import { Check } from "lucide-react";
+import { after } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { FundForm } from "@/components/fund-form";
 import { PageHead } from "@/components/page-head";
 import { prisma } from "@/lib/db";
+import { enabledPaymentMethods } from "@/lib/payment-methods";
 import { syncPendingPaypalTopUps } from "@/lib/paypal-sync";
 import { requireUser } from "@/lib/session";
 
 export default async function FundsPage({ searchParams }: { searchParams: Promise<{ amount?: string }> }) {
   const user = await requireUser();
-  await syncPendingPaypalTopUps(user.id);
+  after(() => syncPendingPaypalTopUps(user.id));
   const amount = (await searchParams).amount;
   const [methods, topUps, t] = await Promise.all([
-    prisma.paymentMethod.findMany({ where: { enabled: true }, orderBy: { sortOrder: "asc" } }),
+    enabledPaymentMethods(),
     prisma.topUp.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 20, include: { method: true } }),
     getTranslations("funds"),
   ]);

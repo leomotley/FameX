@@ -37,7 +37,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
                 {t("forgot")}
               </Link>
             }
-            errors={{ credentials: errors("credentials"), rate: errors("rate"), invalid: errors("invalid"), closed: errors("closed"), taken: errors("taken") }}
+            errors={{ credentials: errors("credentials"), rate: errors("rate"), invalid: errors("invalid"), closed: errors("closed"), taken: errors("taken"), generic: errors("generic"), saved: errors("saved") }}
             passwordAutoComplete="current-password"
             codeHelp={t("codeHelp")}
             verifyLabel={t("verify")}

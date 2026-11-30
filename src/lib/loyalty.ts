@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "./db";
 import { londonDay } from "./rewards";
 import { benefitLevel, hasDiscordRole, levelFor, levelIndex, loyaltySnapshot, staffBenefitTitle, type LoyaltySnapshot } from "./loyalty-levels";
@@ -43,15 +44,29 @@ async function grantMonthlyBonus(userId: string, pence: number, grantedMonth: st
   if (paid > 0) notifyUser(userId, `${level.name} monthly bonus`, `${formatPence(paid)} is on your balance.`);
 }
 
-export async function loyaltyFor(userId: string): Promise<LoyaltySnapshot> {
+const reconciledAt = new Map<string, number>();
+const RECONCILE_MS = 10 * 60_000;
+
+export function noteLoyaltyStale(userId: string) {
+  reconciledAt.delete(userId);
+}
+
+async function reconciledPence(userId: string, loyaltyPence: number) {
+  const last = reconciledAt.get(userId) ?? 0;
+  if (Date.now() - last < RECONCILE_MS) return loyaltyPence;
+  reconciledAt.set(userId, Date.now());
+  const sum = await prisma.topUp.aggregate({ where: { userId, status: "approved" }, _sum: { amountPence: true } });
+  return Math.max(loyaltyPence, sum._sum.amountPence ?? 0);
+}
+
+export const loyaltyFor = cache(async (userId: string): Promise<LoyaltySnapshot> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { loyaltyPence: true, loyaltySeen: true, loyaltyBonusMonth: true, discountBps: true, role: true, discordRoles: true, discordBoosting: true },
   });
   if (!user) return loyaltySnapshot(0, "");
   const previous = levelFor(user.loyaltyPence);
-  const sum = await prisma.topUp.aggregate({ where: { userId, status: "approved" }, _sum: { amountPence: true } });
-  const pence = Math.max(user.loyaltyPence, sum._sum.amountPence ?? 0);
+  const pence = await reconciledPence(userId, user.loyaltyPence);
   if (pence > user.loyaltyPence) {
     await prisma.user.updateMany({ where: { id: userId, loyaltyPence: { lt: pence } }, data: { loyaltyPence: pence } });
     const next = levelFor(pence);
@@ -65,7 +80,7 @@ export async function loyaltyFor(userId: string): Promise<LoyaltySnapshot> {
   const boost = !blocked && (user.discordBoosting || hasDiscordRole(user.discordRoles, "server booster"));
   await grantMonthlyBonus(userId, pence, user.loyaltyBonusMonth, Boolean(title));
   return loyaltySnapshot(pence, user.loyaltySeen, user.discountBps, title, boost, user.discordRoles, helper);
-}
+});
 
 export async function loyaltyPenceForUsers(userIds: string[]) {
   if (userIds.length === 0) return new Map<string, number>();

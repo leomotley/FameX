@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useMemo, useRef, useState } from "react";
 import { Toggle } from "@/components/ui/toggle";
 import { saveContentAction, saveSettingsAction, type AdminState } from "@/lib/actions/admin";
 import { formatPence } from "@/lib/format";
@@ -35,19 +35,21 @@ export function SettingsForm({
   values: SettingsValues;
   labels: Record<string, string>;
 }) {
-  const [state, action] = useActionState(saveSettingsAction, {} as AdminState);
   const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(values);
   const [dirty, setDirty] = useState(false);
-
-  useEffect(() => {
+  const valuesKey = JSON.stringify(values);
+  const [syncedValues, setSyncedValues] = useState(valuesKey);
+  if (valuesKey !== syncedValues) {
+    setSyncedValues(valuesKey);
     setDraft(values);
     setDirty(false);
-  }, [values]);
-
-  useEffect(() => {
-    if (state.notice) setDirty(false);
-  }, [state.notice]);
+  }
+  const [state, action] = useActionState(async (prev: AdminState, formData: FormData) => {
+    const result = await saveSettingsAction(prev, formData);
+    if (result.notice) setDirty(false);
+    return result;
+  }, {} as AdminState);
 
   function patch<K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) {
     setDraft((current) => {

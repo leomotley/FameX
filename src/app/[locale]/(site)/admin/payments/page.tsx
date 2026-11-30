@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { Check, ChevronRight, CreditCard, Download, X } from "lucide-react";
+import { after } from "next/server";
+import { Check, ChevronRight, CreditCard, Download } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { avatarFor } from "@/lib/avatars";
+import { FxImg } from "@/components/fx-img";
 import { FilterTabs } from "@/components/admin/filter-tabs";
 import { ListControls } from "@/components/admin/list-controls";
 import { AdminPagination } from "@/components/admin/pagination";
@@ -52,7 +54,7 @@ export default async function PaymentsPage({
 }: {
   searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; filter?: string; size?: string; tab?: string; method?: string }>;
 }) {
-  await syncPendingPaypalTopUps();
+  after(() => syncPendingPaypalTopUps());
   const params = await searchParams;
   const rawFilter = params.tab ?? params.filter;
   const state = listState({ ...params, filter: rawFilter === undefined ? "pending" : rawFilter }, "createdAt");
@@ -98,10 +100,10 @@ export default async function PaymentsPage({
         title="Payments"
         actions={
           <>
-            <a className="fx-btn fx-btn-outline fx-btn-sm" href="/api/admin/export?kind=payments">
+            <Link className="fx-btn fx-btn-outline fx-btn-sm" href="/api/admin/export?kind=payments">
               <Download size={16} strokeWidth={1.5} />
               Export
-            </a>
+            </Link>
             <Link className="fx-btn fx-btn-outline fx-btn-sm" href="/admin/payments/methods">
               <CreditCard size={16} strokeWidth={1.5} />
               Payment methods
@@ -165,7 +167,7 @@ export default async function PaymentsPage({
                 <tr key={topUp.id} className="border-b border-line last:border-0 hover:bg-surface/70">
                   <td className="px-3 py-3">
                     <Link href={`/admin/customers/${topUp.userId}`} className="flex items-center gap-2 text-ink">
-                      <img src={topUp.user.image || avatarFor(topUp.user.id)} alt="" className="size-8 rounded-full" />
+                      <FxImg src={topUp.user.image || avatarFor(topUp.user.id)} alt="" width={32} height={32} className="size-8 rounded-full" />
                       <span className="min-w-0 truncate">{topUp.user.email}</span>
                     </Link>
                   </td>

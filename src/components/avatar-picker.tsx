@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { FxImg } from "./fx-img";
 import { chooseAvatarAction } from "@/lib/actions/account";
 
 export function AvatarPicker({ current, avatars }: { current: string; avatars: string[] }) {
@@ -23,7 +24,7 @@ export function AvatarPicker({ current, avatars }: { current: string; avatars: s
               start(() => chooseAvatarAction(src));
             }}
           >
-            <img src={src} alt="" className="block size-full" />
+            <FxImg src={src} alt="" width={40} height={40} className="block size-full" />
           </button>
         );
       })}

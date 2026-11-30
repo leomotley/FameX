@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "./db";
 
 export const CONTENT_DEFAULTS = {
@@ -26,7 +27,15 @@ export const CONTENT_DEFAULTS = {
 
 export type ContentKey = keyof typeof CONTENT_DEFAULTS;
 
-export async function getContent() {
+const CONTENT_TTL_MS = 30_000;
+let contentMemory: { at: number; value: Record<ContentKey, string> } | null = null;
+
+export function invalidateContent() {
+  contentMemory = null;
+}
+
+export const getContent = cache(async () => {
+  if (contentMemory && Date.now() - contentMemory.at < CONTENT_TTL_MS) return contentMemory.value;
   const rows = await prisma.contentBlock.findMany();
   const stored = new Map(rows.map((row) => [row.key, row.value]));
   const content: Record<ContentKey, string> = { ...CONTENT_DEFAULTS };
@@ -38,8 +47,9 @@ export async function getContent() {
     if (key === "heroBody" && value === "Choose a service, paste your link, and track delivery from one balance.") continue;
     content[key] = value;
   }
+  contentMemory = { at: Date.now(), value: content };
   return content;
-}
+});
 
 export function parseFaq(value: string) {
   try {
