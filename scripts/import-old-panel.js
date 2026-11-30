@@ -76,10 +76,11 @@ function orderStatus(code) {
 }
 
 function topUpStatus(code) {
+  // Perfect Panel: 1 waiting, 2 paid, 3 expired, 4 cancelled/error
   switch (Number(code)) {
-    case 1:
-      return "completed";
     case 2:
+      return "approved";
+    case 1:
       return "pending";
     default:
       return "rejected";

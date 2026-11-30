@@ -23,9 +23,9 @@ export default async function PaymentsPage({
   await syncPendingPaypalTopUps();
   const state = listState(await searchParams, "createdAt");
   const sort = sorts.some((item) => item.value === state.sort) ? state.sort : "createdAt";
-  const status = ["pending", "approved", "rejected"].includes(state.filter) ? state.filter : "pending";
+  const status = ["", "pending", "approved", "rejected"].includes(state.filter) ? state.filter : "pending";
   const where = {
-    status,
+    ...(status ? { status } : {}),
     ...(state.q ? { OR: [{ reference: { contains: state.q } }, { user: { email: { contains: state.q } } }] } : {}),
   };
   const [methods, topUps, total, t] = await Promise.all([
@@ -65,6 +65,7 @@ export default async function PaymentsPage({
           { value: "pending", label: "Waiting" },
           { value: "approved", label: "Approved" },
           { value: "rejected", label: "Rejected" },
+          { value: "", label: "All" },
         ]}
         searchLabel={t("search")}
       />
