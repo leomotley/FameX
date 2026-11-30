@@ -22,9 +22,33 @@ export function orderKind(type: string): OrderKind {
   return "default";
 }
 
-export function quantityPresets(min: number, max: number) {
-  const values = [min, Math.min(max, Math.max(min, min * 10)), Math.min(max, Math.max(min, min * 50))];
-  return [...new Set(values.filter((value) => value >= min && value <= max && value > 0))];
+const QUANTITY_STEPS = [100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000];
+
+function niceQuantity(target: number, min: number, max: number) {
+  const capped = Math.min(max, Math.max(min, target));
+  let best = min;
+  for (const step of QUANTITY_STEPS) {
+    if (step < min || step > max) continue;
+    if (step <= capped) best = step;
+  }
+  return best;
+}
+
+export function quantityPresets(min: number, max: number, ratePence = 0) {
+  const floor = Math.max(1, min);
+  const ceiling = Math.max(floor, max);
+  const basic = [floor, Math.min(ceiling, Math.max(floor, floor * 10)), Math.min(ceiling, Math.max(floor, floor * 50))];
+  const usual = [...new Set(basic.filter((value) => value >= floor && value <= ceiling))];
+  const largestCharge = ratePence > 0 ? Math.round((usual[usual.length - 1] * ratePence) / 1000) : 100;
+  if (ratePence <= 0 || largestCharge >= 100) return usual;
+  const priced = [100, 500, 1_000].map((pence) => niceQuantity(Math.round((pence * 1000) / ratePence), floor, ceiling));
+  const choices = [...new Set(priced)];
+  if (choices.length >= 3) return choices;
+  for (const step of QUANTITY_STEPS) {
+    if (choices.length >= 3) break;
+    if (step >= floor && step <= ceiling && !choices.includes(step)) choices.push(step);
+  }
+  return choices.sort((left, right) => left - right).slice(0, 3);
 }
 
 export function linesOf(value: string) {

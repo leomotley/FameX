@@ -8,6 +8,7 @@ import { SortHead } from "@/components/admin/sort-head";
 import { impersonateAction, setUserAccessAction } from "@/lib/actions/admin";
 import { listHref, type ListState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
+import { ThemeIcon } from "@/components/theme-icon";
 
 export type CustomerRow = {
   id: string;
@@ -25,7 +26,10 @@ export type CustomerRow = {
   role: string;
   levelName: string;
   levelColor: string;
+  levelColorLight: string;
+  levelColorTextLight: string;
   levelIcon: string;
+  levelIconLight: string;
   toppedUp: string;
 };
 
@@ -150,8 +154,18 @@ export function CustomersTable({
                     </Link>
                   </td>
                   <td className="px-3 py-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: user.levelColor, borderColor: `${user.levelColor}66` }}>
-                      {user.levelIcon ? <img src={user.levelIcon} alt="" width={14} height={14} /> : null}
+                    <span
+                      className="fx-level inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
+                      style={{
+                        ["--level" as string]: user.levelColor,
+                        ["--level-light" as string]: user.levelColorLight,
+                        ["--level-text-light" as string]: user.levelColorTextLight,
+                        color: "var(--level-text)",
+                        borderColor: "color-mix(in srgb, var(--level-ink) 40%, transparent)",
+                        background: "var(--level-fill)",
+                      }}
+                    >
+                      {user.levelIcon ? <ThemeIcon dark={user.levelIcon} light={user.levelIconLight} size={14} /> : null}
                       {user.levelName}
                     </span>
                   </td>

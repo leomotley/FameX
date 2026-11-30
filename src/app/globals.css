@@ -141,12 +141,14 @@ select {
 
 .fx-level {
   --level-ink: var(--level);
+  --level-text: var(--level);
   --level-fill: color-mix(in srgb, var(--level) 24%, var(--surface));
 }
 
 [data-theme="light"] .fx-level {
-  --level-ink: color-mix(in srgb, var(--level) 58%, #141414);
-  --level-fill: color-mix(in srgb, var(--level) 34%, #fff);
+  --level-ink: var(--level-light, var(--level));
+  --level-text: var(--level-text-light, var(--level-light, var(--level)));
+  --level-fill: color-mix(in srgb, var(--level-light, var(--level)) 16%, #fff);
 }
 
 .fx-level-line {
@@ -154,7 +156,7 @@ select {
 }
 
 [data-theme="light"] .fx-level-line {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--from) 58%, #141414), color-mix(in srgb, var(--to) 58%, #141414));
+  background: linear-gradient(90deg, var(--from-light, var(--from)), var(--to-light, var(--to)));
 }
 
 .fx-btn {

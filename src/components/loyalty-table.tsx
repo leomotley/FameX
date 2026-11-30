@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { formatPence } from "@/lib/format";
 import { LOYALTY_LEVELS } from "@/lib/loyalty-levels";
+import { ThemeIcon } from "./theme-icon";
 
 function Cell({ children, color }: { children: React.ReactNode; color?: string }) {
   return (
@@ -41,12 +42,12 @@ export function LoyaltyTable({ currentId }: { currentId: string }) {
     <div id="levels" className="grid gap-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         {LOYALTY_LEVELS.map((level, index) => (
-          <article key={level.id} className="rounded-[16px] border border-line bg-surface p-4" style={{ borderColor: level.id === currentId ? level.color : undefined }}>
+          <article key={level.id} className="fx-level rounded-[16px] border border-line bg-surface p-4" style={{ ["--level" as string]: level.color, ["--level-light" as string]: level.colorLight, ["--level-text-light" as string]: level.colorTextLight, borderColor: level.id === currentId ? "var(--level-ink)" : undefined }}>
             <div className="flex items-start justify-between gap-2">
-              <img src={level.icon} alt="" width={28} height={28} />
+              <ThemeIcon dark={level.icon} light={level.iconLight} size={28} />
               <span className="text-xs text-ink-muted">{index + 1}/6</span>
             </div>
-            <h3 className="mt-3 font-display text-xl font-bold" style={{ color: level.color }}>
+            <h3 className="mt-3 font-display text-xl font-bold text-[var(--level-ink)]">
               {level.name}
             </h3>
             <p className="text-xs text-ink-muted">{level.minPence <= 0 ? `${formatPence(0)} topped up` : level.minPence <= 1 ? "Any top-up" : `${formatPence(level.minPence)}+ topped up`}</p>
@@ -62,9 +63,9 @@ export function LoyaltyTable({ currentId }: { currentId: string }) {
             <tr>
               <th className="px-3 py-3 font-medium">Benefit</th>
               {LOYALTY_LEVELS.map((level) => (
-                <th key={level.id} className="px-3 py-3 text-center font-medium" style={{ color: level.id === currentId ? level.color : undefined }}>
+                <th key={level.id} className="fx-level px-3 py-3 text-center font-medium" style={{ ["--level" as string]: level.color, ["--level-light" as string]: level.colorLight, ["--level-text-light" as string]: level.colorTextLight, color: level.id === currentId ? "var(--level-text)" : undefined }}>
                   <span className="inline-flex items-center justify-center gap-1.5">
-                    <img src={level.icon} alt="" width={14} height={14} />
+                    <ThemeIcon dark={level.icon} light={level.iconLight} size={14} />
                     {level.name}
                   </span>
                 </th>

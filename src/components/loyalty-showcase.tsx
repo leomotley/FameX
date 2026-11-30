@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { formatPence } from "@/lib/format";
 import { LOYALTY_LEVELS, type LoyaltyLevel } from "@/lib/loyalty-levels";
+import { ThemeIcon } from "./theme-icon";
 
 function percent(bps: number) {
   if (bps <= 0) return "0%";
@@ -41,17 +42,12 @@ const rows: { label: string; value: (level: LoyaltyLevel) => string }[] = [
   { label: "Custom rates", value: (level) => (level.customRates ? "Yes" : "No") },
 ];
 
-function LevelMark({ icon }: { icon: string }) {
-  return (
-    <span
-      aria-hidden
-      className="size-[18px] bg-[var(--level-ink)] md:size-5"
-      style={{
-        WebkitMask: `url(${icon}) center / contain no-repeat`,
-        mask: `url(${icon}) center / contain no-repeat`,
-      }}
-    />
-  );
+function levelStyle(level: LoyaltyLevel) {
+  return {
+    ["--level" as string]: level.color,
+    ["--level-light" as string]: level.colorLight,
+    ["--level-text-light" as string]: level.colorTextLight,
+  };
 }
 
 export function LoyaltyShowcase({ signedIn }: { signedIn: boolean }) {
@@ -66,14 +62,19 @@ export function LoyaltyShowcase({ signedIn }: { signedIn: boolean }) {
                 <span
                   aria-hidden
                   className="fx-level-line mx-1.5 mt-[17px] h-0.5 min-w-2 flex-1 rounded-full md:mx-3 md:mt-[21px]"
-                  style={{ ["--from" as string]: LOYALTY_LEVELS[index - 1].color, ["--to" as string]: level.color }}
+                  style={{
+                    ["--from" as string]: LOYALTY_LEVELS[index - 1].color,
+                    ["--to" as string]: level.color,
+                    ["--from-light" as string]: LOYALTY_LEVELS[index - 1].colorLight,
+                    ["--to-light" as string]: level.colorLight,
+                  }}
                 />
               ) : null}
-              <div className="fx-level grid w-12 shrink-0 justify-items-center gap-2 sm:w-14" style={{ ["--level" as string]: level.color }}>
+              <div className="fx-level grid w-12 shrink-0 justify-items-center gap-2 sm:w-14" style={levelStyle(level)}>
                 <span className="grid size-9 place-items-center rounded-[12px] bg-[var(--level-fill)] md:size-11 md:rounded-[14px]">
-                  <LevelMark icon={level.icon} />
+                  <ThemeIcon dark={level.icon} light={level.iconLight} size={20} className="md:size-5" />
                 </span>
-                <span className="text-center text-[10px] font-medium leading-tight text-[var(--level-ink)] sm:text-xs">{level.name}</span>
+                <span className="text-center text-[10px] font-medium leading-tight text-[var(--level-text)] sm:text-xs">{level.name}</span>
               </div>
             </div>
           ))}
@@ -82,24 +83,22 @@ export function LoyaltyShowcase({ signedIn }: { signedIn: boolean }) {
 
       <section className="fx-frame grid gap-4 px-6 pt-8 md:grid-cols-2 md:pt-6 xl:grid-cols-3">
         {LOYALTY_LEVELS.map((level, index) => (
-          <article key={level.id} className="fx-level relative overflow-hidden rounded-[20px] border border-line bg-surface p-5" style={{ ["--level" as string]: level.color }}>
+          <article key={level.id} className="fx-level relative overflow-hidden rounded-[20px] border border-line bg-surface p-5" style={levelStyle(level)}>
             <span className="absolute inset-x-0 top-0 h-1 bg-[var(--level-ink)]" aria-hidden />
             <div className="flex items-start justify-between gap-3">
               <span className="grid size-10 place-items-center rounded-[12px] bg-[var(--level-fill)]">
-                <LevelMark icon={level.icon} />
+                <ThemeIcon dark={level.icon} light={level.iconLight} size={22} />
               </span>
               <span className="text-xs text-ink-muted">{index + 1} / 6</span>
             </div>
-            <h2 className="mt-4 font-display text-[28px] font-bold leading-none tracking-[-0.03em] text-[var(--level-ink)]">
-              {level.name}
-            </h2>
+            <h2 className="mt-4 font-display text-[28px] font-bold leading-none tracking-[-0.03em] text-[var(--level-ink)]">{level.name}</h2>
             <p className="mt-2 text-sm text-ink-muted">{requirement(level.minPence)}</p>
             <p className="mt-6 font-display text-[52px] font-bold leading-none tracking-[-0.04em]">{percent(level.discountBps)}</p>
             <p className="mt-1 text-sm text-ink-muted">off every order</p>
             <ul className="mt-5 grid gap-2">
               {perks(level).map((line) => (
                 <li key={line} className="flex items-center gap-2 text-sm">
-                  <Check size={14} strokeWidth={2.5} className="text-[var(--level-ink)]" />
+                  <Check size={14} strokeWidth={2.5} className="text-[var(--level-text)]" />
                   {line}
                 </li>
               ))}
@@ -116,7 +115,7 @@ export function LoyaltyShowcase({ signedIn }: { signedIn: boolean }) {
               <tr>
                 <th className="px-4 py-3 font-medium text-ink-muted">Benefit</th>
                 {LOYALTY_LEVELS.map((level) => (
-                  <th key={level.id} className="fx-level px-3 py-3 text-center font-medium text-[var(--level-ink)]" style={{ ["--level" as string]: level.color }}>
+                  <th key={level.id} className="fx-level px-3 py-3 text-center font-medium text-[var(--level-text)]" style={levelStyle(level)}>
                     {level.name}
                   </th>
                 ))}

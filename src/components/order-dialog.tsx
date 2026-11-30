@@ -31,7 +31,7 @@ export function OrderDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const presets = quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min));
+  const presets = quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min), service.ratePence);
   const [state, action] = useActionState(placeOrderAction, {} as OrderState);
   const minimum = Math.max(service.min, 1);
   const maximum = Math.max(service.max, minimum);

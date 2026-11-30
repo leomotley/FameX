@@ -140,7 +140,7 @@ export default async function CustomersPage({
               loyaltyName: levelFor(toppedUp.get(user.id) ?? user.loyaltyPence).name,
               boosting: user.discordBoosting,
             });
-            return { levelName: mark.name, levelColor: mark.color, levelIcon: mark.icon };
+            return { levelName: mark.name, levelColor: mark.color, levelColorLight: mark.colorLight, levelColorTextLight: mark.colorTextLight, levelIcon: mark.icon, levelIconLight: mark.iconLight };
           })(),
           toppedUp: formatPence(toppedUp.get(user.id) ?? user.loyaltyPence),
         }))}

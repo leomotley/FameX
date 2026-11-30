@@ -53,7 +53,7 @@ export async function requireStaff() {
   const real = await getRealUser();
   if (!real) redirect("/sign-in");
   if (!isStaff(real.role) || (await viewedUser(real))) redirect("/dashboard");
-  if (!real.twoFactorEnabled) redirect("/account");
+  if (!real.twoFactorEnabled) redirect("/account#security");
   return real;
 }
 

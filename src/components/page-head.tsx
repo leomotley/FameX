@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { formatPence } from "@/lib/format";
 import { useLoyalty } from "./loyalty-context";
+import { ThemeIcon } from "./theme-icon";
 import { useTopUp } from "./top-up";
 
 export function PageHead({ title, balancePence }: { title: string; balancePence?: number }) {
@@ -30,8 +31,17 @@ export function PageHead({ title, balancePence }: { title: string; balancePence?
       <h1 className="h1 min-w-0 [overflow-wrap:anywhere]">{title}</h1>
       <span className="flex shrink-0 items-center gap-2">
         {loyalty ? (
-          <Link href="/account?tab=loyalty" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-sm font-medium" style={{ color: loyalty.badgeColor }}>
-            {loyalty.badgeIcon ? <img src={loyalty.badgeIcon} alt="" width={16} height={16} /> : null}
+          <Link
+            href="/account?tab=loyalty"
+            className="fx-level inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-sm font-medium"
+            style={{
+              ["--level" as string]: loyalty.badgeColor,
+              ["--level-light" as string]: loyalty.badgeColorLight,
+              ["--level-text-light" as string]: loyalty.badgeColorTextLight,
+              color: "var(--level-text)",
+            }}
+          >
+            {loyalty.badgeIcon ? <ThemeIcon dark={loyalty.badgeIcon} light={loyalty.badgeIconLight} size={16} /> : null}
             {loyalty.badgeName}
           </Link>
         ) : null}

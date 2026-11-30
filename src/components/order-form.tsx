@@ -81,7 +81,7 @@ export function OrderForm({
   const [platform, setPlatform] = useState("all");
   const [offering, setOffering] = useState("all");
   const opening = services.find((item) => item.id === initialServiceId) ?? services[0];
-  const openingPresets = opening ? quantityPresets(Math.max(opening.min, 1), Math.max(opening.max, opening.min)) : [];
+  const openingPresets = opening ? quantityPresets(Math.max(opening.min, 1), Math.max(opening.max, opening.min), opening.ratePence) : [];
   const [serviceId, setServiceId] = useState(opening?.id ?? "");
   const [quantity, setQuantity] = useState(openingPresets[0] ?? 0);
   const [min, setMin] = useState(opening?.min || 100);
@@ -116,7 +116,7 @@ export function OrderForm({
     setPage(0);
   }, [query, platform, offering]);
   const service = matches.find((item) => item.id === serviceId) ?? matches[0];
-  const presets = service ? quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min)) : [];
+  const presets = service ? quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min), service.ratePence) : [];
 
   useFormTone(state.error);
   const billable = billableQuantity(service?.kind, quantity, max, posts, oldPosts);
@@ -129,7 +129,7 @@ export function OrderForm({
   const shortfall = Math.max(0, charge - balancePence);
   function choose(item: ServiceView) {
     setServiceId(item.id);
-    const next = quantityPresets(Math.max(item.min, 1), Math.max(item.max, item.min));
+    const next = quantityPresets(Math.max(item.min, 1), Math.max(item.max, item.min), item.ratePence);
     setQuantity(next[0] ?? item.min);
     setMin(item.min || 100);
     setMax(item.max || 100);

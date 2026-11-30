@@ -6,7 +6,10 @@ export type LoyaltyLevel = {
   rewardMilli: number;
   monthlyBps: number;
   color: string;
+  colorLight: string;
+  colorTextLight: string;
   icon: string;
+  iconLight: string;
   discordName: string;
   perks: string[];
   support: string;
@@ -24,7 +27,10 @@ export const LOYALTY_LEVELS: LoyaltyLevel[] = [
     rewardMilli: 1000,
     monthlyBps: 0,
     color: "#A3A3A0",
-    icon: "/loyalty/01-member.svg",
+    colorLight: "#8A8A85",
+    colorTextLight: "#6F6F6A",
+    icon: "/loyalty/dark/01-member.svg",
+    iconLight: "/loyalty/light/01-member.svg",
     discordName: "member",
     perks: [],
     support: "Standard",
@@ -40,7 +46,10 @@ export const LOYALTY_LEVELS: LoyaltyLevel[] = [
     rewardMilli: 1250,
     monthlyBps: 0,
     color: "#7CC4FF",
-    icon: "/loyalty/02-client.svg",
+    colorLight: "#2F8CFF",
+    colorTextLight: "#1D6FB8",
+    icon: "/loyalty/dark/02-client.svg",
+    iconLight: "/loyalty/light/02-client.svg",
     discordName: "client",
     perks: ["1.25x daily rewards"],
     support: "Standard",
@@ -56,7 +65,10 @@ export const LOYALTY_LEVELS: LoyaltyLevel[] = [
     rewardMilli: 1500,
     monthlyBps: 0,
     color: "#B69CFF",
-    icon: "/loyalty/03-insider.svg",
+    colorLight: "#8B5CF6",
+    colorTextLight: "#6A45D6",
+    icon: "/loyalty/dark/03-insider.svg",
+    iconLight: "/loyalty/light/03-insider.svg",
     discordName: "insider",
     perks: ["4% off every order", "1.5x daily rewards", "Priority support", "Early access to new services"],
     support: "Priority",
@@ -72,7 +84,10 @@ export const LOYALTY_LEVELS: LoyaltyLevel[] = [
     rewardMilli: 2000,
     monthlyBps: 50,
     color: "#FFC94D",
-    icon: "/loyalty/04-elite.svg",
+    colorLight: "#D17F00",
+    colorTextLight: "#A86F00",
+    icon: "/loyalty/dark/04-elite.svg",
+    iconLight: "/loyalty/light/04-elite.svg",
     discordName: "elite",
     perks: ["6% off every order", "2x daily rewards", "Priority support", "Early access to new services", "0.5% monthly bonus"],
     support: "Priority",
@@ -88,7 +103,10 @@ export const LOYALTY_LEVELS: LoyaltyLevel[] = [
     rewardMilli: 3000,
     monthlyBps: 100,
     color: "#FF7A9C",
-    icon: "/loyalty/05-icon.svg",
+    colorLight: "#F23F6C",
+    colorTextLight: "#C4204F",
+    icon: "/loyalty/dark/05-icon.svg",
+    iconLight: "/loyalty/light/05-icon.svg",
     discordName: "icon",
     perks: ["8% off every order", "3x daily rewards", "Fast lane support", "Early access to new services", "1% monthly bonus"],
     support: "Fast lane",
@@ -104,7 +122,10 @@ export const LOYALTY_LEVELS: LoyaltyLevel[] = [
     rewardMilli: 5000,
     monthlyBps: 200,
     color: "#C6FF3D",
-    icon: "/loyalty/06-legend.svg",
+    colorLight: "#4F9A00",
+    colorTextLight: "#3F5A00",
+    icon: "/loyalty/dark/06-legend.svg",
+    iconLight: "/loyalty/light/06-legend.svg",
     discordName: "legend",
     perks: ["10% off every order", "5x daily rewards", "Personal support", "Early access to new services", "2% monthly bonus", "Custom rates on request"],
     support: "Personal",
@@ -133,19 +154,19 @@ export const HELPER_DISCOUNT_BPS = 600;
 export const HELPER_REWARD_MILLI = 2000;
 
 export const ROLE_MARKS = [
-  { name: "Owner", match: "owner", color: "#F5C518", icon: "/roles/owner.png", rank: 100 },
-  { name: "Admin", match: "admin", color: "#D9D9D9", icon: "/roles/admin.png", rank: 90 },
-  { name: "Untrustworthy", match: "untrustworthy", color: "#F05252", icon: "/roles/untrustworthy.png", rank: 85 },
-  { name: "Legend", match: "legend", color: "#C6FF3D", icon: "/loyalty/06-legend.svg", rank: 70 },
-  { name: "Icon", match: "icon", color: "#FF7A9C", icon: "/loyalty/05-icon.svg", rank: 60 },
-  { name: "Elite", match: "elite", color: "#FFC94D", icon: "/loyalty/04-elite.svg", rank: 50 },
-  { name: "Reseller", match: "reseller", color: "#FF8A3D", icon: "/roles/reseller.png", rank: 45 },
-  { name: "Insider", match: "insider", color: "#B69CFF", icon: "/loyalty/03-insider.svg", rank: 40 },
-  { name: "Helper", match: "helper", color: "#3DDC84", icon: "/roles/helper.png", rank: 30 },
-  { name: "Client", match: "client", color: "#7CC4FF", icon: "/loyalty/02-client.svg", rank: 20 },
-  { name: "Server Booster", match: "server booster", color: "#F47FFF", icon: "/roles/server-booster.png", rank: 15 },
-  { name: "Bot", match: "bot", color: "#2EE6D6", icon: "/roles/bot.png", rank: 10 },
-  { name: "Member", match: "member", color: "#A3A3A0", icon: "/loyalty/01-member.svg", rank: 0 },
+  { name: "Owner", match: "owner", color: "#F5B700", colorLight: "#C88500", colorTextLight: "#9A6A00", icon: "/roles/dark/owner.svg", iconLight: "/roles/light/owner.svg", rank: 100 },
+  { name: "Admin", match: "admin", color: "#E4E4E7", colorLight: "#6B7A99", colorTextLight: "#52525B", icon: "/roles/dark/admin.svg", iconLight: "/roles/light/admin.svg", rank: 90 },
+  { name: "Untrustworthy", match: "untrustworthy", color: "#E5484D", colorLight: "#E5484D", colorTextLight: "#C42B1C", icon: "/roles/dark/untrustworthy.svg", iconLight: "/roles/light/untrustworthy.svg", rank: 85 },
+  { name: "Legend", match: "legend", color: "#C6FF3D", colorLight: "#4F9A00", colorTextLight: "#3F5A00", icon: "/loyalty/dark/06-legend.svg", iconLight: "/loyalty/light/06-legend.svg", rank: 70 },
+  { name: "Icon", match: "icon", color: "#FF7A9C", colorLight: "#F23F6C", colorTextLight: "#C4204F", icon: "/loyalty/dark/05-icon.svg", iconLight: "/loyalty/light/05-icon.svg", rank: 60 },
+  { name: "Elite", match: "elite", color: "#FFC94D", colorLight: "#D17F00", colorTextLight: "#A86F00", icon: "/loyalty/dark/04-elite.svg", iconLight: "/loyalty/light/04-elite.svg", rank: 50 },
+  { name: "Reseller", match: "reseller", color: "#FF8A3D", colorLight: "#E8600A", colorTextLight: "#B8480F", icon: "/roles/dark/reseller.svg", iconLight: "/roles/light/reseller.svg", rank: 45 },
+  { name: "Insider", match: "insider", color: "#B69CFF", colorLight: "#8B5CF6", colorTextLight: "#6A45D6", icon: "/loyalty/dark/03-insider.svg", iconLight: "/loyalty/light/03-insider.svg", rank: 40 },
+  { name: "Helper", match: "helper", color: "#43D17A", colorLight: "#139A4C", colorTextLight: "#178046", icon: "/roles/dark/helper.svg", iconLight: "/roles/light/helper.svg", rank: 30 },
+  { name: "Client", match: "client", color: "#7CC4FF", colorLight: "#2F8CFF", colorTextLight: "#1D6FB8", icon: "/loyalty/dark/02-client.svg", iconLight: "/loyalty/light/02-client.svg", rank: 20 },
+  { name: "Server Booster", match: "server booster", color: "#F47FFF", colorLight: "#D43FE8", colorTextLight: "#A92BB8", icon: "/roles/dark/server-booster.svg", iconLight: "/roles/light/server-booster.svg", rank: 15 },
+  { name: "Bot", match: "bot", color: "#4FD1C5", colorLight: "#0A9686", colorTextLight: "#0B7F75", icon: "/roles/dark/bot.svg", iconLight: "/roles/light/bot.svg", rank: 10 },
+  { name: "Member", match: "member", color: "#A3A3A0", colorLight: "#8A8A85", colorTextLight: "#6F6F6A", icon: "/loyalty/dark/01-member.svg", iconLight: "/loyalty/light/01-member.svg", rank: 0 },
 ] as const;
 
 export function headlineRole(input: { siteRole?: string; discordRoles?: string; loyaltyName?: string; boosting?: boolean }) {
@@ -212,7 +233,10 @@ export type LoyaltySnapshot = {
   id: string;
   name: string;
   color: string;
+  colorLight: string;
+  colorTextLight: string;
   icon: string;
+  iconLight: string;
   pence: number;
   discountBps: number;
   appliedBps: number;
@@ -222,14 +246,17 @@ export type LoyaltySnapshot = {
   progress: number;
   barFrom: number;
   barTo: number;
-  celebrate: { name: string; color: string; icon: string; summary: string } | null;
-  levels: { id: string; name: string; icon: string; color: string; current: boolean }[];
+  celebrate: { name: string; color: string; colorLight: string; colorTextLight: string; icon: string; iconLight: string; summary: string } | null;
+  levels: { id: string; name: string; icon: string; iconLight: string; color: string; colorLight: string; colorTextLight: string; current: boolean }[];
   staff: boolean;
   boost: boolean;
   helper: boolean;
   badgeName: string;
   badgeColor: string;
+  badgeColorLight: string;
+  badgeColorTextLight: string;
   badgeIcon: string;
+  badgeIconLight: string;
 };
 
 export function loyaltySnapshot(pence: number, seen: string, manualBps = 0, title: "Owner" | "Admin" | null = null, boost = false, discordRoles = "", helper = false): LoyaltySnapshot {
@@ -251,7 +278,10 @@ export function loyaltySnapshot(pence: number, seen: string, manualBps = 0, titl
     id: title ? title.toLowerCase() : earned.id,
     name: title ?? earned.name,
     color: roleMark?.color ?? earned.color,
+    colorLight: roleMark?.colorLight ?? earned.colorLight,
+    colorTextLight: roleMark?.colorTextLight ?? earned.colorTextLight,
     icon: roleMark?.icon || earned.icon,
+    iconLight: roleMark?.iconLight || earned.iconLight,
     pence,
     discountBps: level.discountBps,
     appliedBps,
@@ -268,14 +298,14 @@ export function loyaltySnapshot(pence: number, seen: string, manualBps = 0, titl
     progress: title || !upcoming ? 1 : Math.min(1, Math.max(0, (pence - start) / span)),
     barFrom: title ? 0 : start,
     barTo: title ? level.minPence : end,
-    celebrate: !title && earned.id !== "member" && levelIndex(earned.id) > levelIndex(seen) ? { name: earned.name, color: earned.color, icon: earned.icon, summary: benefitSummary(earned.perks) } : null,
-    levels: LOYALTY_LEVELS.map((item) => ({ id: item.id, name: item.name, icon: item.icon, color: item.color, current: item.id === level.id })),
+    celebrate: !title && earned.id !== "member" && levelIndex(earned.id) > levelIndex(seen) ? { name: earned.name, color: earned.color, colorLight: earned.colorLight, colorTextLight: earned.colorTextLight, icon: earned.icon, iconLight: earned.iconLight, summary: benefitSummary(earned.perks) } : null,
+    levels: LOYALTY_LEVELS.map((item) => ({ id: item.id, name: item.name, icon: item.icon, iconLight: item.iconLight, color: item.color, colorLight: item.colorLight, colorTextLight: item.colorTextLight, current: item.id === level.id })),
     staff: Boolean(title),
     boost,
     helper,
     ...(() => {
       const badge = headlineRole({ siteRole: title?.toLowerCase(), discordRoles, loyaltyName: title ?? earned.name, boosting: boost });
-      return { badgeName: badge.name, badgeColor: badge.color, badgeIcon: badge.icon };
+      return { badgeName: badge.name, badgeColor: badge.color, badgeColorLight: badge.colorLight, badgeColorTextLight: badge.colorTextLight, badgeIcon: badge.icon, badgeIconLight: badge.iconLight };
     })(),
   };
 }

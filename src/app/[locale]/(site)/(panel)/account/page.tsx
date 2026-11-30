@@ -67,6 +67,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   return (
     <section>
       <PageHead title={t("title")} balancePence={user.balancePence} />
+      {staff && !user.twoFactorEnabled ? (
+        <p className="mt-4 rounded-[16px] border border-line bg-accent-subtle px-4 py-3 text-sm">
+          Turn on two-factor authentication below to open the admin area. The admin panel stays closed until that is on.
+        </p>
+      ) : null}
       <FilterTabs
         current={tab}
         items={[
@@ -143,9 +148,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <h2 className="text-sm font-medium">{t("twoFactor")}</h2>
             <span className="text-xs text-ink-muted">{user.twoFactorEnabled ? "On" : "Off"}</span>
           </div>
-          {staff && !user.twoFactorEnabled ? (
-            <p className="mt-2 text-sm text-ink-muted">Admin accounts need two-factor authentication before the admin panel opens. Set a password first if you sign in with Discord only.</p>
-          ) : null}
+          {staff && !user.twoFactorEnabled ? <p className="mt-2 text-sm text-ink-muted">Set a password first if you sign in with Discord only.</p> : null}
           <div className="mt-4">
             <TwoFactorForm
               enabled={Boolean(user.twoFactorEnabled)}

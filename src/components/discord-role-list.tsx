@@ -1,4 +1,5 @@
 import { ROLE_MARKS } from "@/lib/loyalty-levels";
+import { ThemeIcon } from "./theme-icon";
 
 function markFor(name: string) {
   const key = name.toLowerCase();
@@ -11,7 +12,15 @@ export function DiscordRoleList({ roles, boosting }: { roles: string; boosting: 
   const pills = names
     .map((name) => {
       const mark = markFor(name);
-      return { name: mark?.name ?? name, color: mark?.color, icon: mark?.icon, rank: mark?.rank ?? -1 };
+      return {
+        name: mark?.name ?? name,
+        color: mark?.color,
+        colorLight: mark?.colorLight,
+        colorTextLight: mark?.colorTextLight,
+        icon: mark?.icon,
+        iconLight: mark?.iconLight,
+        rank: mark?.rank ?? -1,
+      };
     })
     .sort((left, right) => right.rank - left.rank);
   return (
@@ -23,12 +32,14 @@ export function DiscordRoleList({ roles, boosting }: { roles: string; boosting: 
             className="fx-level inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-xs font-medium"
             style={{
               ["--level" as string]: pill.color,
-              color: "var(--level-ink)",
+              ["--level-light" as string]: pill.colorLight ?? pill.color,
+              ["--level-text-light" as string]: pill.colorTextLight ?? pill.colorLight ?? pill.color,
+              color: "var(--level-text)",
               borderColor: "color-mix(in srgb, var(--level-ink) 40%, transparent)",
               background: "var(--level-fill)",
             }}
           >
-            {pill.icon ? <img src={pill.icon} alt="" width={14} height={14} className="size-3.5" /> : null}
+            {pill.icon ? <ThemeIcon dark={pill.icon} light={pill.iconLight} size={14} /> : null}
             {pill.name}
           </span>
         ) : (
