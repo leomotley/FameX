@@ -1,6 +1,10 @@
 import { headers } from "next/headers";
 import { prisma } from "./db";
 import { clientIp } from "./rate-limit";
+import { londonDay } from "./rewards";
+
+const notedDays = new Set<string>();
+const STALE_MS = 5 * 60_000;
 
 export function deviceFromAgent(agent: string) {
   const browser = /Edg\//.test(agent) ? "Edge" : /Chrome\//.test(agent) ? "Chrome" : /Firefox\//.test(agent) ? "Firefox" : /Safari\//.test(agent) ? "Safari" : "Browser";
@@ -28,6 +32,28 @@ async function locate(ip: string) {
   return (await placeFromIp(ip)).label || (ip ? "This network" : "");
 }
 
+export async function touchPresence(user: { id: string; lastSeenAt?: Date | null }) {
+  const now = Date.now();
+  const day = londonDay();
+  const dayKey = `${user.id}:${day}`;
+  const jobs: Promise<unknown>[] = [];
+  if (!user.lastSeenAt || now - user.lastSeenAt.getTime() > STALE_MS) {
+    jobs.push(prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date(now) } }));
+  }
+  if (!notedDays.has(dayKey)) {
+    notedDays.add(dayKey);
+    jobs.push(
+      prisma.loginDay.upsert({
+        where: { userId_day: { userId: user.id, day } },
+        create: { userId: user.id, day },
+        update: {},
+      }),
+    );
+  }
+  if (jobs.length === 0) return;
+  await Promise.all(jobs).catch(() => undefined);
+}
+
 export async function noteSession(sessionId: string, userId: string) {
   let ip = "";
   let agent = "";
@@ -43,6 +69,7 @@ export async function noteSession(sessionId: string, userId: string) {
       where: { id: sessionId },
       data: { ipAddress: ip.slice(0, 64), userAgent: agent.slice(0, 300), device: deviceFromAgent(agent), location: await locate(ip) },
     });
+    await touchPresence({ id: userId, lastSeenAt: null });
     const rows = await prisma.session.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { id: true } });
     const extra = rows.slice(5).map((row) => row.id).filter((id) => id !== sessionId);
     if (extra.length > 0) await prisma.session.deleteMany({ where: { id: { in: extra } } });

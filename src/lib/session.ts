@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "./auth";
 import { prisma } from "./db";
 import { isStaff } from "./roles";
+import { touchPresence } from "./session-log";
 
 const VIEW_COOKIE = "fx_view";
 
@@ -11,6 +12,7 @@ export async function getRealUser() {
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!user || user.banned || user.disabled) return null;
+  void touchPresence(user);
   return user;
 }
 

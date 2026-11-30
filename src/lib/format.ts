@@ -57,6 +57,16 @@ export function formatShortDateTime(date: Date) {
   return `${formatShortDate(date)}, ${formatTime(date)}`;
 }
 
+export function formatLastSeen(date: Date | null | undefined) {
+  if (!date) return "Never";
+  const seconds = Math.round((Date.now() - date.getTime()) / 1000);
+  if (seconds < 45) return "Just now";
+  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))}m ago`;
+  if (seconds < 86400) return `${Math.max(1, Math.round(seconds / 3600))}h ago`;
+  if (seconds < 86400 * 7) return `${Math.max(1, Math.round(seconds / 86400))}d ago`;
+  return formatShortDate(date);
+}
+
 export function formatTime(date: Date) {
   return new Intl.DateTimeFormat("en-GB", {
     hour: "numeric",

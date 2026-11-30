@@ -19,7 +19,7 @@ import { StatusPill } from "@/components/admin/status-pill";
 import { avatarFor } from "@/lib/avatars";
 import { PAGE_SIZE } from "@/lib/admin-list";
 import { catalogueCopy } from "@/lib/catalogue-name";
-import { bpsToPercent, formatDateTime, formatPence, formatShortDate } from "@/lib/format";
+import { bpsToPercent, formatDateTime, formatLastSeen, formatPence, formatShortDate } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
 import { loyaltyFor } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
@@ -88,7 +88,7 @@ export default async function CustomerPage({
   const sessionPage = pageOf(query.sp);
   const rewardPage = pageOf(query.rp);
   const ticketPage = pageOf(query.tp);
-  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, tickets, ticketTotal, twoFactorRows, credential, spent] = await Promise.all([
+  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, tickets, ticketTotal, twoFactorRows, credential, spent, activeDays] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId } }),
     getTranslations("orders"),
     prisma.ledgerEntry.findMany({ where: ledgerFilter, orderBy: { createdAt: "desc" }, skip: (ledgerPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
@@ -110,6 +110,7 @@ export default async function CustomerPage({
     prisma.twoFactor.findMany({ where: { userId }, orderBy: { id: "asc" } }),
     prisma.account.findFirst({ where: { userId, providerId: "credential" }, select: { id: true, createdAt: true, updatedAt: true, password: true } }),
     prisma.order.aggregate({ where: { userId, status: { notIn: ["Refunded", "Failed", "Cancelled", "Canceled"] } }, _sum: { chargePence: true }, _count: true }),
+    prisma.loginDay.count({ where: { userId } }),
   ]);
   if (!user) notFound();
   const viewer = await getRealUser();
@@ -174,7 +175,7 @@ export default async function CustomerPage({
           { label: "Balance", value: formatPence(user.balancePence), mono: true },
           { label: "Orders", value: String(orderTotal) },
           { label: "Total spent", value: formatPence(spent._sum.chargePence ?? 0), mono: true },
-          { label: "Discount", value: `${bpsToPercent(user.discountBps)}%` },
+          { label: "Last active", value: formatLastSeen(user.lastSeenAt) },
           { label: "Joined", value: formatShortDate(user.createdAt) },
         ]}
       />
@@ -214,6 +215,8 @@ export default async function CustomerPage({
             </MetaCard>
             <MetaCard title="Sign-up">
               <MetaRow label="Date" value={formatDateTime(user.createdAt)} />
+              <MetaRow label="Last active" value={user.lastSeenAt ? formatDateTime(user.lastSeenAt) : "Never"} />
+              <MetaRow label="Active days" value={String(activeDays)} />
               <MetaRow label="IP address" value={user.signupIp ? <CopyValue value={user.signupIp} label="Copy IP" /> : "Not recorded"} />
               <MetaRow label="Place" value={signupPlace.label || (user.signupIp ? "Unknown" : "Not recorded")} />
               <MetaRow label="Country" value={signupPlace.country || (user.signupIp ? "Unknown" : "Not recorded")} />

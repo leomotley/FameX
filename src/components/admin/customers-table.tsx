@@ -18,6 +18,8 @@ export type CustomerRow = {
   balance: string;
   orders: number;
   joined: string;
+  lastActive: string;
+  activeDays: number;
   emailVerified: boolean;
   twoFactorEnabled: boolean;
   discord: string | null;
@@ -126,6 +128,8 @@ export function CustomersTable({
               <SortHead label="Topped up" column="loyaltyPence" state={state} path={path} className="text-right" />
               <SortHead label="Balance" column="balancePence" state={state} path={path} className="text-right" />
               <SortHead label="Orders" column="orders" state={state} path={path} className="text-right" />
+              <SortHead label="Last active" column="lastSeenAt" state={state} path={path} />
+              <SortHead label="Days" column="loginDays" state={state} path={path} className="text-right" />
               <SortHead label="Joined" column="createdAt" state={state} path={path} />
               <SortHead label="Verified" column="emailVerified" state={state} path={path} className="text-center" />
               <SortHead label="2FA" column="twoFactorEnabled" state={state} path={path} className="text-center" />
@@ -174,6 +178,8 @@ export function CustomersTable({
                     <span className="figure">{user.balance}</span>
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">{user.orders}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{user.lastActive}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-ink-muted">{user.activeDays || "—"}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{user.joined}</td>
                   <td className="px-3 py-3">
                     <Mark on={user.emailVerified} />

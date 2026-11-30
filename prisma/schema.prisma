@@ -34,9 +34,11 @@ model User {
   loyaltyPence      Int       @default(0)
   loyaltySeen       String    @default("")
   loyaltyBonusMonth String    @default("")
+  lastSeenAt        DateTime?
   sessions         Session[]
   accounts         Account[]
   twoFactors       TwoFactor[]
+  loginDays        LoginDay[]
   referredBy       User?     @relation("Referral", fields: [referredById], references: [id])
   referrals        User[]    @relation("Referral")
   orders           Order[]
@@ -48,6 +50,19 @@ model User {
 
   @@unique([email])
   @@index([referredById])
+  @@index([lastSeenAt])
+}
+
+model LoginDay {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day       String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, day])
+  @@index([day])
+  @@index([userId])
 }
 
 model Session {
