@@ -18,12 +18,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/payments", label: t("payments") },
         { href: "/admin/customers", label: t("customers") },
         { href: "/admin/tickets", label: t("support") },
-        { href: "/admin/content", label: t("content") },
+        { href: "/admin/logs", label: t("logs") },
         { href: "/admin/settings", label: t("settings") },
       ]}
       labels={{ dark: t("themeDark"), light: t("themeLight") }}
       footer={<SignOutButton label={t("signOut")} />}
-      account={{ name: owner.name, email: owner.email, image }}
+      account={{ name: owner.name, email: owner.email, image, role: "Admin" }}
+      badge="Admin"
     >
       <div id="content">
         {settings.maintenance ? <p className="mb-6 rounded-[16px] border border-line bg-accent-subtle px-4 py-3 text-sm">Maintenance is on. Customers see a closed site.</p> : null}

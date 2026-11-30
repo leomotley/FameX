@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronsLeftRight, ClipboardList, CreditCard, FileText, House, Layers, LayoutDashboard, List, LogOut, MessageSquare, MoreHorizontal, Plus, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
+import { ChevronsLeftRight, ClipboardList, CreditCard, FileText, House, Layers, LayoutDashboard, List, LogOut, MessageSquare, MoreHorizontal, Plus, ScrollText, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { playSelect, playTap } from "./claim-fx";
 import { Logo } from "./logo";
@@ -16,13 +16,15 @@ export function Shell({
   footer,
   reward,
   account,
+  badge,
 }: {
   items: { href: string; label: string }[];
   children: React.ReactNode;
   labels: { dark: string; light: string };
   footer?: React.ReactNode;
   reward?: string;
-  account?: { name: string; email: string; image?: string | null };
+  account?: { name: string; email: string; image?: string | null; role?: string };
+  badge?: string;
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -64,8 +66,9 @@ export function Shell({
     <div className="min-h-dvh max-w-full overflow-x-clip bg-bg">
       <div className="flex min-h-dvh w-full min-w-0">
         <aside className={`relative sticky top-0 z-30 hidden h-dvh shrink-0 flex-col self-start border-r border-line bg-surface p-3 transition-[width] duration-200 md:flex ${collapsed ? "w-16" : "w-64"}`}>
-          <Link href="/dashboard" className={`mb-3 flex h-12 items-center rounded-md ${collapsed ? "justify-center" : "px-2"}`}>
+          <Link href={badge ? "/admin" : "/dashboard"} className={`mb-3 flex h-12 items-center rounded-md ${collapsed ? "justify-center" : "gap-2 px-2"}`}>
             <Logo height={24} wordmark={!collapsed} />
+            {badge && !collapsed ? <span className="rounded-md bg-bg px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted">{badge}</span> : null}
           </Link>
           <button type="button" data-sound="off" className="group absolute inset-y-0 -right-2 z-40 hidden w-4 cursor-ew-resize md:block" aria-label={collapsed ? "Expand menu" : "Collapse menu"} aria-pressed={collapsed} onClick={toggleSidebar}>
             <span className="absolute left-1/2 top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-md border border-line bg-bg text-ink opacity-0 shadow-sm group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -279,7 +282,7 @@ function AccountMenu({
   labels,
   collapsed = false,
 }: {
-  account: { name: string; email: string; image?: string | null };
+  account: { name: string; email: string; image?: string | null; role?: string };
   labels: { dark: string; light: string };
   collapsed?: boolean;
 }) {
@@ -389,8 +392,10 @@ function NavIcon({ href }: { href: string }) {
                     ? MessageSquare
                     : href === "/account"
                       ? UserRound
-                      : href.endsWith("/content")
-                        ? FileText
-                        : Settings;
+                      : href.endsWith("/logs")
+                        ? ScrollText
+                        : href.endsWith("/content")
+                          ? FileText
+                          : Settings;
   return <Icon size={16} strokeWidth={1.5} aria-hidden />;
 }
