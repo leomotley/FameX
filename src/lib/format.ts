@@ -45,6 +45,18 @@ export function formatDate(date: Date) {
   }).format(date);
 }
 
+export function formatShortDate(date: Date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+export function formatShortDateTime(date: Date) {
+  return `${formatShortDate(date)}, ${formatTime(date)}`;
+}
+
 export function formatTime(date: Date) {
   return new Intl.DateTimeFormat("en-GB", {
     hour: "numeric",
