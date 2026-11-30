@@ -61,6 +61,8 @@ export async function ensureWelcome(userId: string) {
     welcomed.add(userId);
     return { granted: false as const, amountPence: 0 };
   }
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { discordId: true } });
+  if (!user?.discordId) return { granted: false as const, amountPence: 0 };
   const ip = await requestIp();
   if (await rewardAlreadyUsedOnNetwork(userId, ip, "welcome")) return { granted: false as const, amountPence: 0 };
   try {

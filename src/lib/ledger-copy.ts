@@ -33,7 +33,7 @@ export async function ledgerViews(entries: Entry[], audience: "admin" | "custome
       return { ...entry, title: "Reward removed", detail: rest || "Daily claim taken off the balance" };
     }
     if (entry.reason === "adjustment") return { ...entry, title: "Balance change", detail: entry.note };
-    if (entry.reason === "reward" && entry.note === "welcome") return { ...entry, title: "Welcome credit", detail: "Added when the account was created" };
+    if (entry.reason === "reward" && entry.note === "welcome") return { ...entry, title: "Welcome credit", detail: "Added when Discord was connected" };
     if (entry.reason === "reward") return { ...entry, title: "Daily reward", detail: entry.note };
     if (entry.reason === "topup") return { ...entry, title: topUp ? `Top-up · ${topUp.method.name}` : "Top-up", detail: topUp?.reference ?? "", href: topUpHref };
     if (entry.reason === "referral") return { ...entry, title: "Referral", detail: topUp ? `From a ${topUp.method.name} top-up` : "From an approved top-up", href: topUpHref };

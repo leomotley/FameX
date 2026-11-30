@@ -186,12 +186,12 @@ export function SettingsForm({
           <Toggle
             name="rewardsEnabled"
             label="Rewards on"
-            detail="Daily rewards and welcome credit for customers."
+            detail="Daily rewards for customers, and welcome credit when they connect Discord."
             checked={draft.rewardsEnabled}
             onChange={(checked) => patch("rewardsEnabled", checked)}
           />
           <label className="fx-field">
-            <span className="fx-label">Welcome credit</span>
+            <span className="fx-label">Welcome credit (Discord)</span>
             <input
               className="fx-input"
               name="rewardWelcome"

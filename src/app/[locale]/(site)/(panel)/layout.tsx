@@ -46,7 +46,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     }),
     enabledPaymentMethods(),
   ]);
-  const askDiscord = !viewing && !user.discordId && (await cookies()).get("fx_discord_prompt")?.value === "1";
+  const askDiscord =
+    !viewing &&
+    !user.discordId &&
+    settings.rewardsEnabled &&
+    settings.rewardWelcomePence > 0 &&
+    (await cookies()).get("fx_discord_prompt")?.value === "1";
   const inviteUrl = askDiscord ? await famexInviteUrl() : "";
   const items = [
     { href: "/dashboard", label: t("dashboard") },
@@ -77,7 +82,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           }))}
         />
         {viewing ? <ImpersonationBar name={viewing.target.name} /> : null}
-        {askDiscord ? <DiscordJoinPrompt inviteUrl={inviteUrl} /> : null}
+        {askDiscord ? <DiscordJoinPrompt inviteUrl={inviteUrl} welcomePence={settings.rewardWelcomePence} /> : null}
         {!closed && !settings.ordersOpen && !isStaff(user.role) ? <p className="mb-6 text-sm text-ink-muted">Ordering is paused.</p> : null}
         <LoyaltyProvider value={loyalty}>
         <LevelUp level={loyalty.celebrate} />

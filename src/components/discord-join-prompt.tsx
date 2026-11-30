@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { dismissDiscordPromptAction } from "@/lib/actions/discord-prompt";
+import { formatPence } from "@/lib/format";
 import { DiscordOAuthButton } from "./discord-oauth-button";
 
-export function DiscordJoinPrompt({ inviteUrl }: { inviteUrl: string }) {
+export function DiscordJoinPrompt({ inviteUrl, welcomePence = 0 }: { inviteUrl: string; welcomePence?: number }) {
   const [open, setOpen] = useState(true);
   if (!open) return null;
   return (
@@ -21,7 +22,11 @@ export function DiscordJoinPrompt({ inviteUrl }: { inviteUrl: string }) {
             </button>
           </form>
         </div>
-        <p className="text-sm text-ink-muted">Connect Discord, or join the FameX server, for support and giveaways.</p>
+        <p className="text-sm text-ink-muted">
+          {welcomePence > 0
+            ? `Connect Discord to claim your ${formatPence(welcomePence)} welcome balance. You also get support and giveaways in the FameX server.`
+            : "Connect Discord to unlock your welcome balance, support, and giveaways."}
+        </p>
         <div className="grid gap-2">
           <DiscordOAuthButton mode="link" callbackURL="/dashboard" label="Connect Discord" className="fx-btn fx-btn-primary w-full" />
           {inviteUrl ? (

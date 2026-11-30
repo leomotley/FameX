@@ -88,6 +88,22 @@ export async function signInAction(_state: AuthState, formData: FormData): Promi
       await auth.api.signOut({ headers: headerStore });
       return { error: "credentials" };
     }
+    if (!user.discordId) {
+      const welcomeClaim = await prisma.rewardClaim.findUnique({
+        where: { userId_day: { userId: user.id, day: "welcome" } },
+        select: { id: true },
+      });
+      if (!welcomeClaim) {
+        const jar = await cookies();
+        jar.set("fx_discord_prompt", "1", {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: 60 * 60 * 24 * 30,
+        });
+      }
+    }
     const next = safeNext(String(formData.get("next") ?? ""));
     if (next && (isStaff(user.role) || !next.startsWith("/admin"))) redirect(next);
     redirect(isStaff(user.role) ? "/admin" : "/dashboard");

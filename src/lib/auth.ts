@@ -99,6 +99,14 @@ async function syncDiscordLink(userId: string, discordId: string, accessToken?: 
   await joinFamexServer(discordId, accessToken).catch(() => undefined);
   const { syncDiscordRolesForUser } = await import("./discord-roles");
   await syncDiscordRolesForUser(userId).catch(() => undefined);
+  const { ensureWelcome } = await import("./rewards");
+  await ensureWelcome(userId).catch(() => undefined);
+  try {
+    const { cookies } = await import("next/headers");
+    (await cookies()).delete("fx_discord_prompt");
+  } catch {
+    // Linking can run outside a request cookie store.
+  }
 }
 
 async function verifiedDiscordEmail(
