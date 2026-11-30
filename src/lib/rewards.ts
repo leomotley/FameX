@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { prisma } from "./db";
 import { formatPence } from "./format";
 import { clientIp } from "./rate-limit";
+import { hasDiscordRole, scaledReward, staffBenefitTitle } from "./loyalty-levels";
 import { getSettings } from "./settings";
 
 const DEFAULT_LADDER = [2, 3, 4, 5, 8, 10, 25];
@@ -76,16 +77,23 @@ export async function rewardState(userId: string) {
         take: 40,
       })
     : [];
+  const account = await prisma.user.findUnique({ where: { id: userId }, select: { loyaltyPence: true, role: true, discordRoles: true, discordBoosting: true } });
+  const loyaltyPence = account?.loyaltyPence ?? 0;
+  const roles = account?.discordRoles ?? "";
+  const blocked = hasDiscordRole(roles, "untrustworthy");
+  const staff = !blocked && Boolean(staffBenefitTitle(account?.role ?? "customer", roles));
+  const helper = !blocked && hasDiscordRole(roles, "helper");
+  const boost = !blocked && (Boolean(account?.discordBoosting) || hasDiscordRole(roles, "server booster"));
   const today = claims.find((claim) => claim.day === day);
   const previous = claims.find((claim) => claim.day !== day);
   const continued = previous?.day === addDays(day, -1);
   const nextStreak = today ? today.streak : continued && previous ? previous.streak + 1 : 1;
-  const amountPence = today?.amountPence ?? dayAmount(ladder, nextStreak);
+  const amountPence = today?.amountPence ?? scaledReward(dayAmount(ladder, nextStreak), loyaltyPence, staff, boost, helper);
   const month = day.slice(0, 7);
   const used = claims.filter((claim) => claim.day.startsWith(month)).reduce((sum, claim) => sum + claim.amountPence, 0);
   const capped = !today && used + amountPence > settings.rewardMonthlyCapPence;
   const displayDay = ((nextStreak - 1) % 7) + 1;
-  const tomorrowAmount = dayAmount(ladder, (today?.streak ?? nextStreak) + 1);
+  const tomorrowAmount = scaledReward(dayAmount(ladder, (today?.streak ?? nextStreak) + 1), loyaltyPence, staff, boost, helper);
   const line = !settings.rewardsEnabled ? "" : today ? `${formatPence(tomorrowAmount)} tomorrow` : "Reward ready";
   return {
     enabled: settings.rewardsEnabled,
@@ -148,20 +156,25 @@ export async function claimReward(userId: string) {
         orderBy: { day: "desc" },
         take: 40,
       });
+      const account = await tx.user.findUnique({ where: { id: userId }, select: { loyaltyPence: true, role: true, discordRoles: true, discordBoosting: true, balancePence: true } });
+      const roles = account?.discordRoles ?? "";
+      const blocked = hasDiscordRole(roles, "untrustworthy");
+      const staff = !blocked && Boolean(staffBenefitTitle(account?.role ?? "customer", roles));
+      const helper = !blocked && hasDiscordRole(roles, "helper");
+      const boost = !blocked && (Boolean(account?.discordBoosting) || hasDiscordRole(roles, "server booster"));
       if (claims.some((claim) => claim.day === day)) {
-        const user = await tx.user.findUnique({ where: { id: userId } });
         const today = claims.find((claim) => claim.day === day);
         return {
           ok: false as const,
           reason: "claimed" as const,
-          balancePence: user?.balancePence ?? 0,
+          balancePence: account?.balancePence ?? 0,
           streak: today?.streak ?? 1,
-          nextAmount: dayAmount(ladder, (today?.streak ?? 1) + 1),
+          nextAmount: scaledReward(dayAmount(ladder, (today?.streak ?? 1) + 1), account?.loyaltyPence ?? 0, staff, boost, helper),
         };
       }
       const previous = claims[0];
       const streak = previous?.day === addDays(day, -1) ? previous.streak + 1 : 1;
-      const amountPence = dayAmount(ladder, streak);
+      const amountPence = scaledReward(dayAmount(ladder, streak), account?.loyaltyPence ?? 0, staff, boost, helper);
       const used = claims.filter((claim) => claim.day.startsWith(day.slice(0, 7))).reduce((sum, claim) => sum + claim.amountPence, 0);
       if (used + amountPence > settings.rewardMonthlyCapPence) return { ok: false as const, reason: "cap" as const };
       await tx.rewardClaim.create({ data: { userId, day, streak, amountPence, ip } });
@@ -174,7 +187,7 @@ export async function claimReward(userId: string) {
         amountPence,
         balancePence: user.balancePence,
         streak,
-        nextAmount: dayAmount(ladder, streak + 1),
+        nextAmount: scaledReward(dayAmount(ladder, streak + 1), account?.loyaltyPence ?? 0, staff, boost, helper),
       };
     });
   } catch {

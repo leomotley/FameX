@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, CircleMinus, RefreshCw } from "lucide-react";
 import { placeOrderAction, type OrderState } from "@/lib/actions/orders";
 import { serviceHeadings } from "@/lib/catalogue-name";
 import { useFormTone } from "./claim-fx";
+import { useLoyalty } from "./loyalty-context";
 import { useTopUp } from "./top-up";
 import { FilterMenu } from "./filter-menu";
 import { Tip } from "./tip";
@@ -66,13 +67,16 @@ export function OrderForm({
   balancePence,
   errors,
   initialServiceId,
+  discountLabel = "",
 }: {
   services: ServiceView[];
   balancePence: number;
   errors: Record<string, string>;
   initialServiceId?: string;
+  discountLabel?: string;
 }) {
   const [state, formAction] = useActionState(placeOrderAction, {} as OrderState);
+  const loyalty = useLoyalty();
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("all");
   const [offering, setOffering] = useState("all");
@@ -117,6 +121,8 @@ export function OrderForm({
   useFormTone(state.error);
   const billable = billableQuantity(service?.kind, quantity, max, posts, oldPosts);
   const charge = service ? chargeForQuantity(billable, service.ratePence) : 0;
+  const listCharge = service ? chargeForQuantity(billable, service.fullRatePence ?? service.ratePence) : 0;
+  const saved = Math.max(0, listCharge - charge);
 
   if (!service) return null;
 
@@ -253,10 +259,27 @@ export function OrderForm({
           <Fields kind={service.kind} error={state.error} quantity={quantity} setQuantity={setQuantity} presets={presets} ratePence={service.ratePence} min={min} max={max} setMin={setMin} setMax={setMax} posts={posts} oldPosts={oldPosts} setPosts={setPosts} setOldPosts={setOldPosts} />
         </div>
         <div className="mt-4 rounded-[16px] border border-line p-4 lg:border-0 lg:p-0">
-          <p className="text-sm">
-            {copy.charge} <span className="font-semibold">{formatPence(charge)}</span>
-          </p>
-          <p className="text-sm text-ink-muted">Balance after {formatPence(Math.max(0, balancePence - charge))}</p>
+          {saved > 0 ? (
+            <div className="grid gap-2 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate">{headings.get(service.id) ?? service.name}</span>
+                <span className="tabular-nums">{formatPence(listCharge)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3" style={{ color: loyalty?.color ?? "var(--accent-text)" }}>
+                <span>{discountLabel || loyalty?.discountLabel || "Discount"}</span>
+                <span className="tabular-nums">-{formatPence(saved)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-line pt-2 font-semibold">
+                <span>Total</span>
+                <span className="tabular-nums">{formatPence(charge)}</span>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm">
+              {copy.charge} <span className="font-semibold">{formatPence(charge)}</span>
+            </p>
+          )}
+          <p className="mt-1 text-sm text-ink-muted">Balance after {formatPence(Math.max(0, balancePence - charge))}</p>
         </div>
         {shortfall > 0 ? <p className="mt-3 text-sm text-danger">You need {formatPence(shortfall)} more to place this order.</p> : null}
         {state.error ? <p className="mt-3 text-sm text-danger">{errors[state.error] ?? errors.generic}</p> : null}

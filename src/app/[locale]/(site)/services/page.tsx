@@ -9,6 +9,9 @@ import { prisma } from "@/lib/db";
 import { ensureAvatar } from "@/lib/avatars";
 import { rewardState } from "@/lib/rewards";
 import { getOptionalUser } from "@/lib/session";
+import { LevelUp } from "@/components/loyalty";
+import { LoyaltyProvider } from "@/components/loyalty-context";
+import { loyaltyFor } from "@/lib/loyalty";
 import { recentLinks, visibleServices } from "@/lib/services";
 
 export const metadata = {
@@ -19,8 +22,9 @@ export const metadata = {
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const user = await getOptionalUser();
   const type = (await searchParams).type;
+  const loyalty = user ? await loyaltyFor(user.id) : null;
   const [services, methods, links, t, nav, order, errors, funds, reward] = await Promise.all([
-    visibleServices(user?.discountBps ?? 0),
+    visibleServices(loyalty?.appliedBps ?? 0),
     prisma.paymentMethod.findMany({ where: { enabled: true }, orderBy: { sortOrder: "asc" } }),
     user ? recentLinks(user.id) : Promise.resolve([]),
     getTranslations("services"),
@@ -98,6 +102,8 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
       reward={reward?.line}
       account={{ name: user.name, email: user.email, image: await ensureAvatar(user.id, user.image) }}
     >
+      <LoyaltyProvider value={loyalty!}>
+      {loyalty?.celebrate ? <LevelUp level={loyalty.celebrate} /> : null}
       <TopUpProvider
         balancePence={user.balancePence}
         methods={methods.map((method) => ({ id: method.id, name: method.name, instructions: method.instructions, provider: method.provider, minPence: method.minPence, maxPence: method.maxPence, feeFixedPence: method.feeFixedPence, feeVariableBps: method.feeVariableBps }))}
@@ -106,6 +112,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
       >
         <div id="content">{browser}</div>
       </TopUpProvider>
+      </LoyaltyProvider>
     </Shell>
   );
 }

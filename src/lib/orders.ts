@@ -6,6 +6,7 @@ import { chargeForQuantity, estimateProviderCents, listRatePence, usdCentsToGbpP
 import { DELAY_MINUTES, isExpiry, isHttpLink, linesOf, orderKind } from "./order-kind";
 import { getSettings } from "./settings";
 import { ProviderError, providerDropped, providerFunds, publicProviderMessage, smm } from "./smm";
+import { loyaltyFor } from "./loyalty";
 import { unlistService } from "./services";
 
 const FINAL_STATUSES = new Set(["Completed", "Partial", "Canceled", "Cancelled", "Refunded", "Failed"]);
@@ -136,6 +137,12 @@ function validated(service: Service, input: OrderInput) {
   return { quantity: input.quantity! };
 }
 
+function queueDiscordRoles(userId: string) {
+  void import("./discord-roles")
+    .then((mod) => mod.syncDiscordRolesForUser(userId))
+    .catch(() => undefined);
+}
+
 async function refund(orderId: string, userId: string, chargePence: number, providerError: string) {
   await prisma.$transaction(async (tx) => {
     const claimed = await tx.order.updateMany({
@@ -148,6 +155,7 @@ async function refund(orderId: string, userId: string, chargePence: number, prov
       data: { userId, amountPence: chargePence, reason: "refund", refType: "order", refId: orderId, note: "Order rejected" },
     });
   });
+  queueDiscordRoles(userId);
 }
 
 export async function placeOrder(input: OrderInput): Promise<OrderResult> {
@@ -180,7 +188,8 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
     return { ok: false, error: "quantity" };
   }
 
-  const ratePence = listRatePence(service, settings, user.discountBps);
+  const loyalty = await loyaltyFor(user.id);
+  const ratePence = listRatePence(service, settings, loyalty.appliedBps);
   const chargePence = chargeForQuantity(checked.quantity, ratePence);
   const prepared = buildPayload(service, input, checked.quantity);
   const costCents = estimateProviderCents(checked.quantity, service.providerRateUsdMicros);
@@ -227,6 +236,7 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
   if (replayed?.status === "Failed") return { ok: false, error: "provider" };
   if (replayed?.providerOrderId) {
     const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+    queueDiscordRoles(user.id);
     return { ok: true, number: created.number, balancePence: fresh?.balancePence ?? 0 };
   }
 
@@ -248,6 +258,7 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
         },
       });
       const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+      queueDiscordRoles(user.id);
       return { ok: true, number: created.number, balancePence: fresh?.balancePence ?? 0 };
     }
     if (providerDropped(message)) await unlistService(service.id);
@@ -261,6 +272,7 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
   }
 
   const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+  queueDiscordRoles(user.id);
   return { ok: true, number: created.number, balancePence: fresh?.balancePence ?? 0 };
 }
 
@@ -436,6 +448,7 @@ async function settleCancel(order: { id: string; userId: string; chargePence: nu
       });
     }
   });
+  queueDiscordRoles(order.userId);
 }
 
 export async function requestCancel(userId: string, number: number, owner = false) {

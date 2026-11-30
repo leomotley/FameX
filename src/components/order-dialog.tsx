@@ -11,6 +11,7 @@ import { formatCount, formatPence, parsePoundsToPence } from "@/lib/format";
 import { chargeForQuantity, depositFeePence } from "@/lib/money";
 import { quantityPresets } from "@/lib/order-kind";
 import type { ServiceView } from "@/lib/service-view";
+import { useLoyalty } from "./loyalty-context";
 import { PlatformIcon } from "./platform-icon";
 import { Field, TextArea, TextInput } from "./ui/field";
 
@@ -40,7 +41,10 @@ export function OrderDialog({
   const [linkOpen, setLinkOpen] = useState(false);
   const [savedLinks, setSavedLinks] = useState(links);
   const [idempotencyKey] = useState(() => crypto.randomUUID().replace(/-/g, ""));
+  const loyalty = useLoyalty();
   const charge = chargeForQuantity(quantity, service.ratePence);
+  const listCharge = chargeForQuantity(quantity, service.fullRatePence ?? service.ratePence);
+  const saved = service.kind === "subscription" ? 0 : Math.max(0, listCharge - charge);
   const balance = state.balancePence ?? balancePence;
   const shortfall = Math.max(0, charge - balance);
   const needsTopUp = shortfall > 0 || state.error === "insufficient";
@@ -252,8 +256,9 @@ export function OrderDialog({
             ) : null}
             <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-4">
               <div>
-                <div className="caption text-ink-muted">Charge</div>
+                <div className="caption text-ink-muted">{saved > 0 ? "Total" : "Charge"}</div>
                 <div className="text-lg text-ink">{formatPence(service.kind === "subscription" ? service.ratePence : charge)}</div>
+                {saved > 0 ? <div className="text-sm" style={{ color: loyalty?.color }}>{loyalty?.discountLabel || "Discount"} -{formatPence(saved)}</div> : null}
                 <div className="figure text-ink-muted">Balance {formatPence(balance)}</div>
               </div>
               {needsTopUp ? (

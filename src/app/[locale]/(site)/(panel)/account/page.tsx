@@ -3,10 +3,16 @@ import { LogOut } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { signOutAction } from "@/lib/actions/auth";
 import { ApiKeyForm, PasswordForm, TwoFactorForm } from "@/components/account-forms";
+import { LoyaltyCard } from "@/components/loyalty";
+import { LoyaltyTable } from "@/components/loyalty-table";
+import { FilterTabs } from "@/components/admin/filter-tabs";
 import { PageHead } from "@/components/page-head";
+import { loyaltyFor } from "@/lib/loyalty";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { CopyUrl } from "@/components/copy-url";
 import { DiscordConnect } from "@/components/discord-connect";
+import { DiscordRoleList } from "@/components/discord-role-list";
+import { syncDiscordRolesForUser } from "@/lib/discord-roles";
 import { AVATARS, ensureAvatar, isAvatar } from "@/lib/avatars";
 import { discordOAuthEnabled } from "@/lib/auth";
 import { isStaff } from "@/lib/roles";
@@ -16,7 +22,8 @@ import { placeholderName } from "@/lib/email-key";
 import { prisma } from "@/lib/db";
 import { getRealUser, requireUser } from "@/lib/session";
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const tab = (await searchParams).tab === "loyalty" ? "loyalty" : "general";
   const [user, real] = await Promise.all([requireUser(), getRealUser()]);
   const ownAccount = real?.id === user.id;
   const staff = Boolean(ownAccount && real && isStaff(real.role));
@@ -32,7 +39,12 @@ export default async function AccountPage() {
     discordConfig(),
   ]);
   void account;
-  const picture = await ensureAvatar(user.id, user.image);
+  if (user.discordId) await syncDiscordRolesForUser(user.id).catch(() => undefined);
+  const [picture, loyalty, discordState] = await Promise.all([
+    ensureAvatar(user.id, user.image),
+    loyaltyFor(user.id),
+    prisma.user.findUnique({ where: { id: user.id }, select: { discordBoosting: true, discordRoles: true } }),
+  ]);
   let discordAvatar = user.discordAvatar;
   let discordName = user.discordName;
   let displayName = user.name;
@@ -55,6 +67,19 @@ export default async function AccountPage() {
   return (
     <section>
       <PageHead title={t("title")} balancePence={user.balancePence} />
+      <FilterTabs
+        current={tab}
+        items={[
+          { value: "general", label: "General", href: "/account" },
+          { value: "loyalty", label: "Loyalty", href: "/account?tab=loyalty" },
+        ]}
+      />
+      {tab === "loyalty" ? (
+      <div className="mt-6 grid gap-4">
+        <LoyaltyCard loyalty={loyalty} balancePence={user.balancePence} discordLinked={Boolean(user.discordId)} />
+        <LoyaltyTable currentId={loyalty.id} />
+      </div>
+      ) : (
       <div className="mt-6 grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
       <div className="grid gap-4">
       <article className="flex items-center justify-between gap-4 rounded-[16px] border border-line bg-surface p-4">
@@ -89,6 +114,11 @@ export default async function AccountPage() {
           <div className="mt-8">
             <h2 className="text-sm font-medium">Discord</h2>
             <p className="mt-1 text-sm text-ink-muted">Connect Discord to sign in faster and use FameX commands in Discord. A verified Discord email is saved on this account.</p>
+            {user.discordId ? (
+              <div className="mt-3">
+                <DiscordRoleList roles={discordState?.discordRoles ?? ""} boosting={Boolean(discordState?.discordBoosting)} />
+              </div>
+            ) : null}
             <DiscordConnect linkedName={discordName} avatarUrl={discordAvatar} oauthEnabled />
           </div>
         ) : null}
@@ -137,6 +167,7 @@ export default async function AccountPage() {
         </article>
       </div>
       </div>
+      )}
     </section>
   );
 }

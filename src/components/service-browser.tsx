@@ -138,7 +138,7 @@ export function ServiceBrowser({
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-start gap-2">
                     <PlatformIcon name={service.platform} />
-                    <span className="min-w-0">
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                       <h2 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{headings.get(service.id) ?? service.name}</h2>
                       <span className="text-sm text-ink-muted">#{service.providerServiceId}</span>
                     </span>

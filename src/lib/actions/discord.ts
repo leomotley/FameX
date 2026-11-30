@@ -9,8 +9,10 @@ export type DiscordState = { error?: string; notice?: string; code?: string; lin
 
 export async function discordUnlinkAction(_state: DiscordState): Promise<DiscordState> {
   const user = await requireUser();
+  const { releaseDiscordMember } = await import("../discord-roles");
+  await releaseDiscordMember(user.id).catch(() => undefined);
   await prisma.account.deleteMany({ where: { userId: user.id, providerId: "discord" } });
-  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "" } });
+  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "", discordBoosting: false, discordRoles: "" } });
   revalidatePath("/account");
   return { notice: "disconnected" };
 }

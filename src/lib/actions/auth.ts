@@ -107,14 +107,11 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
         where: { id: user.id },
         data: { emailKey: key, signupIp: ip === "local" ? "" : ip.slice(0, 64), image: randomAvatar() },
       });
-      const ref = (await cookies()).get("fx_ref")?.value?.toLowerCase();
-      if (ref) {
-        const referrer = await prisma.user.findUnique({ where: { referralCode: ref } });
-        if (referrer && referrer.id !== user.id && !referrer.banned) {
-          await prisma.user.update({ where: { id: user.id }, data: { referredById: referrer.id } });
-        }
-      }
+      const { claimReferral } = await import("../referral");
+      await claimReferral(user.id);
     }
+    const jar = await cookies();
+    jar.set("fx_discord_prompt", "1", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
     redirect("/dashboard");
   } catch (error) {
     if (redirectError(error)) throw error;

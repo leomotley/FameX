@@ -6,6 +6,9 @@ import { ImpersonateDialog } from "@/components/impersonate-dialog";
 import { IconButton } from "@/components/icon-button";
 import { customerOrderAction, removeRewardClaimAction, revokeSessionAction, setRewardDayAction, setUserAccessAction, updateCustomerAction } from "@/lib/actions/admin";
 import { BalanceAdjust } from "@/components/admin/balance-adjust";
+import { DiscordRoleList } from "@/components/discord-role-list";
+import { LoyaltyCard } from "@/components/loyalty";
+import { syncDiscordRolesForUser } from "@/lib/discord-roles";
 import { ConfirmRoleButton, ConfirmSuspendButton } from "@/components/admin/confirm-access";
 import { CopyValue } from "@/components/admin/copy-value";
 import { FilterTabs } from "@/components/admin/filter-tabs";
@@ -18,6 +21,7 @@ import { PAGE_SIZE } from "@/lib/admin-list";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { bpsToPercent, formatDateTime, formatPence, formatShortDate } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
+import { loyaltyFor } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
 import { roleLabel } from "@/lib/roles";
 import { getRealUser } from "@/lib/session";
@@ -72,18 +76,19 @@ export default async function CustomerPage({
   searchParams,
 }: {
   params: Promise<{ userId: string }>;
-  searchParams: Promise<{ tab?: string; lp?: string; lq?: string; op?: string; sp?: string; rp?: string }>;
+  searchParams: Promise<{ tab?: string; lp?: string; lq?: string; op?: string; sp?: string; rp?: string; tp?: string }>;
 }) {
   const { userId } = await params;
   const query = await searchParams;
-  const tab = ["overview", "orders", "ledger", "rewards", "sessions"].includes(query.tab ?? "") ? (query.tab ?? "overview") : "overview";
+  const tab = ["overview", "orders", "ledger", "rewards", "sessions", "tickets"].includes(query.tab ?? "") ? (query.tab ?? "overview") : "overview";
   const ledgerQuery = query.lq?.trim() ?? "";
   const ledgerPage = pageOf(query.lp);
   const ledgerFilter = await ledgerWhere(userId, ledgerQuery);
   const orderPage = pageOf(query.op);
   const sessionPage = pageOf(query.sp);
   const rewardPage = pageOf(query.rp);
-  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, twoFactorRows, credential, spent] = await Promise.all([
+  const ticketPage = pageOf(query.tp);
+  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, tickets, ticketTotal, twoFactorRows, credential, spent] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId } }),
     getTranslations("orders"),
     prisma.ledgerEntry.findMany({ where: ledgerFilter, orderBy: { createdAt: "desc" }, skip: (ledgerPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
@@ -94,9 +99,17 @@ export default async function CustomerPage({
     prisma.session.count({ where: { userId } }),
     prisma.rewardClaim.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, skip: (rewardPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.rewardClaim.count({ where: { userId } }),
+    prisma.ticket.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      skip: (ticketPage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      include: { _count: { select: { messages: true } } },
+    }),
+    prisma.ticket.count({ where: { userId } }),
     prisma.twoFactor.findMany({ where: { userId }, orderBy: { id: "asc" } }),
     prisma.account.findFirst({ where: { userId, providerId: "credential" }, select: { id: true, createdAt: true, updatedAt: true, password: true } }),
-    prisma.order.aggregate({ where: { userId, status: { notIn: ["Refunded", "Failed", "Cancelled"] } }, _sum: { chargePence: true } }),
+    prisma.order.aggregate({ where: { userId, status: { notIn: ["Refunded", "Failed", "Cancelled", "Canceled"] } }, _sum: { chargePence: true }, _count: true }),
   ]);
   if (!user) notFound();
   const viewer = await getRealUser();
@@ -110,6 +123,11 @@ export default async function CustomerPage({
   const ledgerRows = await ledgerViews(ledger, "admin");
   const back = `/admin/customers/${user.id}`;
   const avatar = user.image || avatarFor(user.id);
+  if (user.discordId) await syncDiscordRolesForUser(user.id).catch(() => undefined);
+  const [loyalty, discordState] = await Promise.all([
+    loyaltyFor(user.id),
+    prisma.user.findUnique({ where: { id: user.id }, select: { discordBoosting: true, discordRoles: true } }),
+  ]);
 
   return (
     <section>
@@ -132,10 +150,8 @@ export default async function CustomerPage({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a href="#adjust-balance" className="fx-btn fx-btn-primary">
-            Adjust balance
-          </a>
-          {canManage ? <ConfirmRoleButton userId={user.id} name={user.name} admin={user.role === "admin"} /> : null}
+          <BalanceAdjust userId={user.id} balancePence={user.balancePence} userName={user.name} userEmail={user.email} userImage={avatar} />
+          {canManage ? <ConfirmRoleButton userId={user.id} name={user.name} admin={user.role === "admin"} hasTwoFactor={twoFactorOn} /> : null}
           {canRestrict ? <ConfirmSuspendButton userId={user.id} banned={user.banned} /> : null}
           {canRestrict ? (
             <form action={setUserAccessAction}>
@@ -171,6 +187,7 @@ export default async function CustomerPage({
           { value: "ledger", label: "Ledger", count: ledgerTotal, href: tabHref(user.id, "ledger") },
           { value: "rewards", label: "Rewards", count: rewardTotal, href: tabHref(user.id, "rewards") },
           { value: "sessions", label: "Sessions", count: sessionTotal, href: tabHref(user.id, "sessions") },
+          { value: "tickets", label: "Tickets", count: ticketTotal, href: tabHref(user.id, "tickets") },
         ]}
       />
 
@@ -192,6 +209,7 @@ export default async function CustomerPage({
               <MetaRow label="Authenticator keys" value={String(twoFactorRows.length)} />
               <MetaRow label="Password" value={passwordKind} />
               <MetaRow label="Discord" value={user.discordName || user.discordId || "Not connected"} />
+              {user.discordId ? <MetaRow label="Discord roles" value={<DiscordRoleList roles={discordState?.discordRoles ?? ""} boosting={Boolean(discordState?.discordBoosting)} />} /> : null}
               <MetaRow label="Referral code" value={<CopyValue value={user.referralCode} label="Copy referral code" />} />
             </MetaCard>
             <MetaCard title="Sign-up">
@@ -202,9 +220,7 @@ export default async function CustomerPage({
             </MetaCard>
           </div>
           <div className="grid gap-4">
-            <div id="adjust-balance">
-              <BalanceAdjust userId={user.id} balancePence={user.balancePence} userName={user.name} userEmail={user.email} userImage={avatar} />
-            </div>
+            <LoyaltyCard loyalty={loyalty} balancePence={user.balancePence} discordLinked={Boolean(user.discordId)} />
             <form action={updateCustomerAction} className="grid gap-3 rounded-[16px] border border-line bg-surface p-4">
               <input type="hidden" name="userId" value={user.id} />
               <h2 className="h3">Discount</h2>
@@ -382,6 +398,46 @@ export default async function CustomerPage({
             </table>
           </div>
           <SectionPager page={rewardPage} total={rewardTotal} prev={rewardPage > 1 ? sectionHref(user.id, query, "rp", rewardPage - 1, tab) : undefined} next={rewardPage * PAGE_SIZE < rewardTotal ? sectionHref(user.id, query, "rp", rewardPage + 1, tab) : undefined} />
+        </div>
+      ) : null}
+
+      {tab === "tickets" ? (
+        <div className="mt-6">
+          {tickets.length === 0 ? <p className="text-ink-muted">No tickets yet.</p> : null}
+          {tickets.length > 0 ? (
+            <div className="overflow-x-auto rounded-[16px] border border-line">
+              <table className="w-full min-w-[40rem] text-left text-sm">
+                <thead className="border-b border-line bg-surface text-ink-muted">
+                  <tr>
+                    <th className="px-3 py-3 font-medium">Subject</th>
+                    <th className="px-3 py-3 font-medium">Status</th>
+                    <th className="px-3 py-3 font-medium text-right">Messages</th>
+                    <th className="px-3 py-3 font-medium">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tickets.map((ticket) => (
+                    <tr key={ticket.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+                      <td className="px-3 py-3">
+                        <Link href={`/admin/tickets/${ticket.id}`} className="font-medium text-ink">
+                          {ticket.subject}
+                        </Link>
+                        {ticket.discordChannelId ? <p className="mt-0.5 text-xs text-ink-muted">Discord</p> : null}
+                      </td>
+                      <td className="px-3 py-3">
+                        <StatusPill tone={ticket.status === "open" ? "warn" : ticket.status === "answered" ? "accent" : "neutral"}>
+                          {ticket.status === "answered" ? "Answered" : ticket.status === "closed" ? "Closed" : "Open"}
+                        </StatusPill>
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums">{ticket._count.messages}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatDateTime(ticket.updatedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <SectionPager page={ticketPage} total={ticketTotal} prev={ticketPage > 1 ? sectionHref(user.id, query, "tp", ticketPage - 1, tab) : undefined} next={ticketPage * PAGE_SIZE < ticketTotal ? sectionHref(user.id, query, "tp", ticketPage + 1, tab) : undefined} />
         </div>
       ) : null}
 

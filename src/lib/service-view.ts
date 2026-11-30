@@ -14,5 +14,6 @@ export type ServiceView = {
   refill: boolean;
   cancel: boolean;
   ratePence: number;
+  fullRatePence: number;
   description: string;
 };

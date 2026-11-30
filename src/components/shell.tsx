@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronsLeftRight, ClipboardList, CreditCard, FileText, House, Layers, LayoutDashboard, List, LogOut, MessageSquare, MoreHorizontal, Plus, ScrollText, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
+import { ChevronsLeftRight, ClipboardList, CreditCard, FileText, Gem, House, Layers, LayoutDashboard, List, LogOut, MessageSquare, MoreHorizontal, Plus, ScrollText, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { playSelect, playTap } from "./claim-fx";
 import { Logo } from "./logo";
@@ -384,6 +384,8 @@ function NavIcon({ href }: { href: string }) {
             ? ClipboardList
             : href.endsWith("/services")
               ? Layers
+              : href === "/loyalty"
+                ? Gem
               : href === "/funds" || href.endsWith("/payments")
                 ? CreditCard
                 : href === "/referrals" || href.endsWith("/customers")

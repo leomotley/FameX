@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { auth } from "../auth";
 import { audit } from "../audit";
 import { prisma } from "../db";
 import { parseFxMicros, parsePercentToBps, parsePoundsToPence } from "../format";
@@ -230,24 +231,39 @@ export async function setUserAccessAction(formData: FormData) {
     .map((target) => target.id);
   if (allowed.length === 0) return;
   await prisma.user.updateMany({ where: { id: { in: allowed } }, data: { [field]: value } });
+  const { syncDiscordRolesForUser } = await import("../discord-roles");
   for (const userId of allowed) {
+    await syncDiscordRolesForUser(userId).catch(() => undefined);
     await audit(owner.id, value ? `user.${field}` : `user.un${field}`, userId);
     revalidatePath(`/admin/customers/${userId}`);
   }
   revalidatePath("/admin/customers");
 }
 
-export async function setUserRoleAction(formData: FormData) {
+export async function setUserRoleAction(_state: { error?: string } | null, formData: FormData): Promise<{ error?: string }> {
   const owner = await requireOwner();
   const userId = String(formData.get("userId") ?? "");
   const role = String(formData.get("role") ?? "");
-  if ((role !== "admin" && role !== "customer") || !userId || userId === owner.id) return;
-  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (!target || target.role === "owner") return;
+  if ((role !== "admin" && role !== "customer") || !userId || userId === owner.id) return { error: "That change was not applied." };
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, twoFactorEnabled: true } });
+  if (!target || target.role === "owner") return { error: "That change was not applied." };
+  if (role === "admin") {
+    if (!target.twoFactorEnabled) return { error: "Turn on two-factor authentication on their account first." };
+    const code = String(formData.get("code") ?? "").replace(/\s/g, "");
+    if (!/^\d{6,8}$/.test(code)) return { error: "Enter your authenticator code." };
+    try {
+      await auth.api.verifyTOTP({ body: { code }, headers: await headers() });
+    } catch {
+      return { error: "That authenticator code was not accepted." };
+    }
+  }
   await prisma.user.update({ where: { id: userId }, data: { role } });
+  const { syncDiscordRolesForUser } = await import("../discord-roles");
+  await syncDiscordRolesForUser(userId).catch(() => undefined);
   await audit(owner.id, role === "admin" ? "user.admin" : "user.customer", userId);
   revalidatePath("/admin/customers");
   revalidatePath(`/admin/customers/${userId}`);
+  return {};
 }
 
 export async function revokeSessionAction(formData: FormData) {
@@ -269,6 +285,10 @@ export async function updateCustomerAction(formData: FormData) {
   if (!target || target.role === "owner" || (owner.role !== "owner" && target.role !== "customer")) return;
   const banned = formData.has("banned") ? formData.get("banned") === "on" : undefined;
   await prisma.user.update({ where: { id: userId }, data: { discountBps: discount, ...(banned === undefined ? {} : { banned }) } });
+  if (banned !== undefined) {
+    const { syncDiscordRolesForUser } = await import("../discord-roles");
+    await syncDiscordRolesForUser(userId).catch(() => undefined);
+  }
   await audit(owner.id, banned ? "user.ban" : "user.update", userId, String(discount));
   revalidatePath("/admin/customers");
 }

@@ -5,6 +5,7 @@ import { placeOrder, requestCancel, requestRefill, type OrderInput } from "../or
 import { isStaff } from "../roles";
 import { requireUser } from "../session";
 import { prisma } from "../db";
+import { loyaltyFor } from "../loyalty";
 import { chargeForQuantity, listRatePence } from "../money";
 import { isHttpLink } from "../order-kind";
 import { featuredService } from "../catalogue-name";
@@ -84,6 +85,7 @@ export async function massOrderAction(_state: MassState, formData: FormData): Pr
     .filter(Boolean)
     .slice(0, 50);
 
+  const loyalty = await loyaltyFor(user.id);
   const results: { ok: boolean; text: string }[] = [];
   for (const [index, line] of rows.entries()) {
     const parts = line.split("|").map((part) => part.trim());
@@ -102,8 +104,7 @@ export async function massOrderAction(_state: MassState, formData: FormData): Pr
     }
     if (preview) {
       const settings = await getSettings();
-      const fresh = await prisma.user.findUnique({ where: { id: user.id } });
-      const charge = chargeForQuantity(quantity, listRatePence(service, settings, fresh?.discountBps ?? 0));
+      const charge = chargeForQuantity(quantity, listRatePence(service, settings, loyalty.appliedBps));
       results.push({ ok: true, text: `${label}|preview|${charge}` });
       continue;
     }

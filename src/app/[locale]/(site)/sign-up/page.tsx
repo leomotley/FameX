@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -14,6 +15,8 @@ export default async function SignUpPage() {
   if (await getOptionalUser()) redirect("/dashboard");
   const [t, errors, legal, settings] = await Promise.all([getTranslations("auth"), getTranslations("errors"), getTranslations("legal"), getSettings()]);
   const discord = discordOAuthEnabled();
+  const ref = (await cookies()).get("fx_ref")?.value?.toLowerCase() ?? "";
+  const callbackURL = /^[a-z0-9]{6,16}$/.test(ref) ? `/dashboard?ref=${ref}` : "/dashboard";
   const open = settings.registrationOpen && !settings.maintenance;
   return (
     <PublicFrame>
@@ -23,7 +26,7 @@ export default async function SignUpPage() {
           <div className="mt-8 grid gap-4">
             {discord ? (
               <>
-                <DiscordOAuthButton mode="signin" callbackURL="/dashboard" label={t("discordContinue")} />
+                <DiscordOAuthButton mode="signin" callbackURL={callbackURL} label={t("discordContinue")} />
                 <AuthDiscordDivider />
               </>
             ) : null}

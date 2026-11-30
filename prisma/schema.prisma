@@ -28,7 +28,12 @@ model User {
   disabled         Boolean   @default(false)
   discordId        String?   @unique
   discordName      String    @default("")
-  discordAvatar    String    @default("")
+  discordAvatar     String    @default("")
+  discordBoosting   Boolean   @default(false)
+  discordRoles      String    @default("")
+  loyaltyPence      Int       @default(0)
+  loyaltySeen       String    @default("")
+  loyaltyBonusMonth String    @default("")
   sessions         Session[]
   accounts         Account[]
   twoFactors       TwoFactor[]
@@ -284,10 +289,11 @@ model Ticket {
   userId    String
   user      User            @relation(fields: [userId], references: [id])
   subject   String
-  status    String          @default("open")
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-  messages  TicketMessage[]
+  status           String          @default("open")
+  discordChannelId String?         @unique
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  messages         TicketMessage[]
 
   @@index([status, updatedAt])
   @@index([userId])
@@ -297,9 +303,10 @@ model TicketMessage {
   id        String   @id @default(cuid())
   ticketId  String
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  authorId  String
-  body      String
-  createdAt DateTime @default(now())
+  authorId         String
+  body             String
+  discordMessageId String?  @unique
+  createdAt        DateTime @default(now())
 
   @@index([ticketId, createdAt])
 }

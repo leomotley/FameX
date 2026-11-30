@@ -2,7 +2,10 @@ import "server-only";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { formatCount, formatPence } from "./format";
+import { formatCount, formatDateTime, formatPence, parsePoundsToPence } from "./format";
+import { levelFor } from "./loyalty-levels";
+import { isStaff, roleLabel } from "./roles";
+import { audit } from "./audit";
 import { chargeForQuantity, listRatePence } from "./money";
 import { isHttpLink, orderKind } from "./order-kind";
 import { placeOrder } from "./orders";
@@ -12,6 +15,7 @@ import { recentLinks } from "./services";
 import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
 import { prisma } from "./db";
+import { loyaltyFor } from "./loyalty";
 
 const EPHEMERAL = 1 << 6;
 
@@ -87,6 +91,53 @@ export function discordCommands() {
       ],
     },
     { name: "tickets", description: "Show your latest FameX tickets", ...install },
+    {
+      name: "admin",
+      description: "FameX staff tools",
+      integration_types: [0],
+      contexts: [0, 1],
+      dm_permission: true,
+      options: [
+        {
+          type: 1,
+          name: "whois",
+          description: "Look up a FameX account",
+          options: [
+            { name: "user", description: "Discord user", type: 6, required: false },
+            { name: "query", description: "Email, name, or Discord ID", type: 3, required: false },
+          ],
+        },
+        {
+          type: 1,
+          name: "balance",
+          description: "Show another account's balance",
+          options: [
+            { name: "user", description: "Discord user", type: 6, required: false },
+            { name: "query", description: "Email, name, or Discord ID", type: 3, required: false },
+          ],
+        },
+        {
+          type: 1,
+          name: "give",
+          description: "Add or remove balance",
+          options: [
+            { name: "amount", description: "Pounds to add, or a negative amount to remove", type: 3, required: true },
+            { name: "reason", description: "Why the balance is changing", type: 3, required: true, max_length: 240 },
+            { name: "user", description: "Discord user", type: 6, required: false },
+            { name: "query", description: "Email, name, or Discord ID", type: 3, required: false },
+          ],
+        },
+        {
+          type: 1,
+          name: "orders",
+          description: "Show another account's latest orders",
+          options: [
+            { name: "user", description: "Discord user", type: 6, required: false },
+            { name: "query", description: "Email, name, or Discord ID", type: 3, required: false },
+          ],
+        },
+      ],
+    },
   ];
 }
 
@@ -121,11 +172,18 @@ export async function handleDiscordInteraction(interaction: Interaction, origin:
   if (name === "daily") return daily(actor, origin);
   if (name === "ticket") return openTicket(actor, String(option(interaction, "subject") ?? ""), String(option(interaction, "message") ?? ""), origin);
   if (name === "tickets") return listTickets(actor, origin);
+  if (name === "admin") return adminCommand(interaction, actor, origin);
   return message("FameX does not recognise that command.");
 }
 
+function commandOptions(interaction: Interaction) {
+  const first = interaction.data?.options?.[0];
+  if (first && (first.type === 1 || first.type === 2) && first.options) return first.options;
+  return interaction.data?.options ?? [];
+}
+
 function option(interaction: Interaction, name: string) {
-  return interaction.data?.options?.find((item) => item.name === name)?.value;
+  return commandOptions(interaction).find((item) => item.name === name)?.value;
 }
 
 function message(content: string, extra: Record<string, unknown> = {}) {
@@ -162,8 +220,10 @@ function connectPrompt(origin: string, content = "Connect Discord from your Fame
 async function disconnect(actor: DiscordUser) {
   const user = await linkedUser(actor.id);
   if (!user) return message("This Discord account is not connected.");
+  const { releaseDiscordMember } = await import("./discord-roles");
+  await releaseDiscordMember(user.id).catch(() => undefined);
   await prisma.account.deleteMany({ where: { userId: user.id, providerId: "discord" } });
-  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "" } });
+  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "", discordBoosting: false, discordRoles: "" } });
   return message("Disconnected. Your FameX account is unchanged.");
 }
 
@@ -172,6 +232,120 @@ async function balance(actor: DiscordUser, origin: string) {
   if (!user) return connectPrompt(origin);
   if (user.banned) return message("This FameX account is closed.");
   return embedMessage("Balance", formatPence(user.balancePence));
+}
+
+async function staffUser(actor: DiscordUser) {
+  const user = await linkedUser(actor.id);
+  if (!user || user.banned || user.disabled || !isStaff(user.role)) return null;
+  return user;
+}
+
+async function adminCommand(interaction: Interaction, actor: DiscordUser, origin: string) {
+  const staff = await staffUser(actor);
+  if (!staff) return message("Only FameX admins can use this. Connect the Discord account on your admin user first.");
+  const sub = interaction.data?.options?.[0]?.type === 1 ? interaction.data.options[0].name : "";
+  const discordId = String(option(interaction, "user") ?? "");
+  const query = String(option(interaction, "query") ?? "");
+  const found = await findAccount(discordId, query);
+  if ("error" in found) return message(found.error);
+  const target = found.user;
+  if (sub === "balance") return embedMessage(target.name, `Balance ${formatPence(target.balancePence)}\n${roleLabel(target.role)}`);
+  if (sub === "orders") return staffOrders(target);
+  if (sub === "give") return giveBalance(staff, target, String(option(interaction, "amount") ?? ""), String(option(interaction, "reason") ?? ""));
+  return whois(target, origin);
+}
+
+async function findAccount(discordId: string, query: string): Promise<{ user: NonNullable<Awaited<ReturnType<typeof linkedUser>>> } | { error: string }> {
+  if (discordId) {
+    const user = await prisma.user.findUnique({ where: { discordId } });
+    return user ? { user } : { error: "No FameX account is connected to that Discord user." };
+  }
+  const text = query.trim();
+  if (!text) return { error: "Choose a Discord user, or enter an email, name, or Discord ID." };
+  if (text.includes("@")) {
+    const email = text.toLowerCase();
+    const user = await prisma.user.findFirst({ where: { OR: [{ email: { equals: email, mode: "insensitive" } }, { emailKey: email }] } });
+    return user ? { user } : { error: "No account uses that email." };
+  }
+  if (/^\d{17,20}$/.test(text)) {
+    const user = await prisma.user.findUnique({ where: { discordId: text } });
+    return user ? { user } : { error: "No FameX account is connected to that Discord ID." };
+  }
+  const matches = await prisma.user.findMany({
+    where: {
+      OR: [
+        { name: { contains: text, mode: "insensitive" } },
+        { email: { contains: text, mode: "insensitive" } },
+        { discordName: { contains: text, mode: "insensitive" } },
+      ],
+    },
+    take: 6,
+    orderBy: { createdAt: "desc" },
+  });
+  if (matches.length === 1) return { user: matches[0] };
+  if (matches.length === 0) return { error: "No account matches that." };
+  const lines = matches.slice(0, 5).map((user) => `${user.name} · ${user.email}`);
+  const more = matches.length > 5 ? "\nMore than 5 matches. Search by email." : "";
+  return { error: `More than one account matches.\n${lines.join("\n")}${more}` };
+}
+
+async function whois(user: NonNullable<Awaited<ReturnType<typeof linkedUser>>>, origin: string) {
+  const [orders, tickets] = await Promise.all([
+    prisma.order.count({ where: { userId: user.id } }),
+    prisma.ticket.count({ where: { userId: user.id } }),
+  ]);
+  const level = levelFor(user.loyaltyPence);
+  const state = [user.banned ? "Suspended" : "", user.disabled ? "Disabled" : ""].filter(Boolean).join(", ");
+  const link = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin) || /^http:\/\/localhost(?::\d+)?$/i.test(origin) ? `${origin}/admin/customers/${user.id}` : "";
+  const lines = [
+    user.email,
+    roleLabel(user.role),
+    `Balance ${formatPence(user.balancePence)}`,
+    `${level.name} · ${formatPence(user.loyaltyPence)} topped up`,
+    `${formatCount(orders)} orders · ${formatCount(tickets)} tickets`,
+    `Joined ${formatDateTime(user.createdAt)}`,
+    `Email ${user.emailVerified ? "verified" : "unverified"} · 2FA ${user.twoFactorEnabled ? "on" : "off"}`,
+    user.discordId ? `Discord ${user.discordName || user.discordId} (${user.discordId})` : "Discord not connected",
+    user.discordId ? `Roles ${user.discordRoles || "none"}` : "",
+    state,
+    link,
+  ].filter(Boolean);
+  return embedMessage(user.name, lines.join("\n"));
+}
+
+async function staffOrders(user: NonNullable<Awaited<ReturnType<typeof linkedUser>>>) {
+  const rows = await prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5, include: { service: true } });
+  if (rows.length === 0) return message(`${user.name} has not placed an order.`);
+  const lines = rows.map((order) => {
+    const name = catalogueCopy(order.service.nameOverride?.trim() || order.service.providerName).name;
+    return `**${formatCount(order.number)}** ${name}\n${order.status} · ${formatPence(order.chargePence)}`;
+  });
+  return embedMessage(`${user.name}'s orders`, lines.join("\n\n"));
+}
+
+async function giveBalance(staff: NonNullable<Awaited<ReturnType<typeof linkedUser>>>, target: NonNullable<Awaited<ReturnType<typeof linkedUser>>>, raw: string, reason: string) {
+  const trimmed = raw.trim();
+  const negative = trimmed.startsWith("-");
+  const amount = parsePoundsToPence(trimmed.replace(/^-/, ""));
+  const note = reason.trim();
+  if (!note || note.length > 240 || amount == null || amount === 0 || amount > 5_000_000) return message("Enter a reason and an amount up to £50,000, such as 10 or -5.");
+  if ((target.role !== "customer" && staff.role !== "owner") || (target.role === "owner" && target.id !== staff.id)) return message("That account can only be changed by the owner.");
+  const delta = negative ? -amount : amount;
+  const updated = await prisma.user.updateMany({
+    where: { id: target.id, ...(delta < 0 ? { balancePence: { gte: amount } } : {}) },
+    data: { balancePence: { increment: delta } },
+  });
+  if (updated.count !== 1) return message(delta < 0 ? "That amount is higher than their balance." : "The balance was not changed.");
+  await prisma.ledgerEntry.create({
+    data: { userId: target.id, amountPence: delta, reason: "adjustment", note, refType: "admin", refId: staff.id },
+  });
+  await audit(staff.id, "balance.adjust", target.id, `${delta}:${note}`);
+  revalidatePath("/admin/customers");
+  revalidatePath(`/admin/customers/${target.id}`);
+  revalidatePath("/dashboard");
+  const fresh = await prisma.user.findUnique({ where: { id: target.id }, select: { balancePence: true } });
+  const verb = delta < 0 ? "Removed" : "Added";
+  return embedMessage("Balance updated", `${verb} ${formatPence(Math.abs(delta))} ${delta < 0 ? "from" : "to"} ${target.name}.\nBalance ${formatPence(fresh?.balancePence ?? 0)}\n${note}`);
 }
 
 async function daily(actor: DiscordUser, origin: string) {
@@ -349,7 +523,7 @@ async function autocomplete(interaction: Interaction) {
   const query = String(focused?.value ?? "");
   const actor = interaction.member?.user ?? interaction.user;
   const user = actor ? await linkedUser(actor.id) : null;
-  const matches = await searchServices(query, user?.discountBps ?? 0);
+  const matches = await searchServices(query, user ? (await loyaltyFor(user.id)).appliedBps : 0);
   return {
     type: 8,
     data: {

@@ -11,6 +11,8 @@ import { depositFeePence } from "../money";
 import { getSettings } from "../settings";
 import { isStaff } from "../roles";
 import { requireStaff, requireUser } from "../session";
+import { loyaltyFor } from "../loyalty";
+import { syncDiscordRolesForUser } from "../discord-roles";
 
 export type FundState = { error?: string; notice?: string };
 
@@ -81,23 +83,26 @@ export async function reopenTopUpAction(formData: FormData) {
 
 export async function settleTopUp(id: string) {
   const settings = await getSettings();
-  await prisma.$transaction(async (tx) => {
+  const userId = await prisma.$transaction(async (tx) => {
     const current = await tx.topUp.findUnique({ where: { id } });
-    if (!current || current.status !== "pending") return;
+    if (!current || current.status !== "pending") return null;
     const claimed = await tx.topUp.updateMany({ where: { id, status: "pending" }, data: { status: "approved", decidedAt: new Date() } });
-    if (claimed.count !== 1) return;
+    if (claimed.count !== 1) return null;
     await tx.user.update({ where: { id: current.userId }, data: { balancePence: { increment: current.amountPence } } });
     await tx.ledgerEntry.create({
       data: { userId: current.userId, amountPence: current.amountPence, reason: "topup", refType: "topup", refId: id },
     });
     const customer = await tx.user.findUnique({ where: { id: current.userId } });
-    if (settings.referralEnabled && customer?.referredById && settings.referralBps > 0) {
+    const referrer = customer?.referredById
+      ? await tx.user.findUnique({ where: { id: customer.referredById }, select: { id: true, banned: true, disabled: true } })
+      : null;
+    if (settings.referralEnabled && referrer && !referrer.banned && !referrer.disabled && settings.referralBps > 0) {
       const commission = Math.round((current.amountPence * settings.referralBps) / 10_000);
       if (commission > 0) {
-        await tx.user.update({ where: { id: customer.referredById }, data: { balancePence: { increment: commission } } });
+        await tx.user.update({ where: { id: referrer.id }, data: { balancePence: { increment: commission } } });
         await tx.ledgerEntry.create({
           data: {
-            userId: customer.referredById,
+            userId: referrer.id,
             amountPence: commission,
             reason: "referral",
             refType: "topup",
@@ -106,7 +111,12 @@ export async function settleTopUp(id: string) {
         });
       }
     }
+    return current.userId;
   });
+  if (userId) {
+    await loyaltyFor(userId).catch(() => undefined);
+    await syncDiscordRolesForUser(userId).catch(() => undefined);
+  }
   revalidatePath("/funds");
   revalidatePath("/admin/payments");
   revalidatePath("/referrals");

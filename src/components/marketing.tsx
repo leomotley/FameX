@@ -31,8 +31,11 @@ export function MarketingHeader({
           </span>
         </Link>
         <nav className="hidden items-center gap-2 md:flex" aria-label="Main">
-          <Link href="/services" className="inline-flex h-12 items-center rounded-[10px] px-6 text-[15px] font-medium text-ink hover:bg-surface-raised">
+          <Link href="/services" className={`inline-flex h-12 items-center rounded-[10px] px-6 text-[15px] font-medium hover:bg-surface-raised ${pathname === "/services" ? "text-accent-text" : "text-ink"}`}>
             {labels.services}
+          </Link>
+          <Link href="/loyalty" className={`inline-flex h-12 items-center rounded-[10px] px-6 text-[15px] font-medium hover:bg-surface-raised ${pathname === "/loyalty" ? "text-accent-text" : "text-ink"}`}>
+            Loyalty
           </Link>
           <Link href="/#reviews" className="inline-flex h-12 items-center rounded-[10px] px-6 text-[15px] font-medium text-ink hover:bg-surface-raised">
             Reviews
@@ -66,6 +69,7 @@ export function MarketingHeader({
         <nav className="fx-frame fx-narrow-only grid px-6 pb-6" aria-label="Main">
           {[
             [labels.services, "/services"],
+            ["Loyalty", "/loyalty"],
             ["Reviews", "/#reviews"],
             ["API and MCP", "/api-docs"],
           ].map(([label, href]) => (
@@ -103,6 +107,7 @@ export function MarketingFooter({ terms, privacy, refunds, use, cookies }: { ter
           <p className="text-sm text-ink">Product</p>
           <div className="mt-3 grid gap-2 text-sm text-ink-muted">
             <Link href="/services">Services</Link>
+            <Link href="/loyalty">Loyalty</Link>
             <Link href="/#reviews">Reviews</Link>
             <Link href="/api-docs">API and MCP</Link>
             <Link href="/sign-in">Sign in</Link>

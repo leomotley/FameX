@@ -5,7 +5,6 @@ import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
 import { verify as verifyArgon2 } from "argon2";
 import { randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
 import { randomAvatar } from "./avatars";
 import { prisma } from "./db";
 import { discordProfileFromToken } from "./discord-profile";
@@ -96,6 +95,10 @@ async function syncDiscordLink(userId: string, discordId: string, accessToken?: 
       ...(avatarUrl ? { discordAvatar: avatarUrl, image: avatarUrl } : {}),
     },
   });
+  const { joinFamexServer } = await import("./discord-join");
+  await joinFamexServer(discordId, accessToken).catch(() => undefined);
+  const { syncDiscordRolesForUser } = await import("./discord-roles");
+  await syncDiscordRolesForUser(userId).catch(() => undefined);
 }
 
 async function verifiedDiscordEmail(
@@ -139,6 +142,7 @@ export const auth = betterAuth({
         discord: {
           clientId: discordClientId,
           clientSecret: discordClientSecret,
+          scope: ["identify", "email", "guilds.join"],
           mapProfileToUser: (profile) => {
             if (!profile.email) {
               throw new Error("Your Discord account needs a verified email to continue.");
@@ -229,17 +233,14 @@ export const auth = betterAuth({
         after: async (user) => {
           try {
             const key = emailKey(user.email);
-            const data: { emailKey: string; image?: string; referredById?: string } = { emailKey: key };
+            const data: { emailKey: string; image?: string } = { emailKey: key };
             if (!user.image) data.image = randomAvatar();
-            const ref = (await cookies()).get("fx_ref")?.value?.toLowerCase();
-            if (ref) {
-              const referrer = await prisma.user.findUnique({ where: { referralCode: ref } });
-              if (referrer && referrer.id !== user.id && !referrer.banned) data.referredById = referrer.id;
-            }
             await prisma.user.update({ where: { id: user.id }, data });
           } catch {
-            return;
+            // The account still exists. Referral is claimed below.
           }
+          const { claimReferral } = await import("./referral");
+          await claimReferral(user.id).catch(() => undefined);
         },
       },
     },

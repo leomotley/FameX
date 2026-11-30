@@ -5,6 +5,7 @@ import { requestTopUpAction, startPaypalAction, type FundState } from "@/lib/act
 import { formatPence, parsePoundsToPence } from "@/lib/format";
 import { depositFeePence } from "@/lib/money";
 import { useFormTone } from "./claim-fx";
+import { LoyaltyPrompt } from "./loyalty-context";
 import { Field, TextInput } from "./ui/field";
 
 export function FundForm({
@@ -35,6 +36,7 @@ export function FundForm({
   const chips = [500, 1000, 2000, 5000, 10000].filter((value) => value >= method.minPence && value <= method.maxPence);
   return (
     <form action={method.provider === "paypal" ? paypalAction : action} className="grid gap-4">
+      <LoyaltyPrompt />
       <div className="grid gap-2">
         {methods.map((item) => (
           <button

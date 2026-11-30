@@ -23,6 +23,10 @@ export type CustomerRow = {
   banned: boolean;
   disabled: boolean;
   role: string;
+  levelName: string;
+  levelColor: string;
+  levelIcon: string;
+  toppedUp: string;
 };
 
 function Mark({ on }: { on: boolean }) {
@@ -114,6 +118,8 @@ export function CustomersTable({
                 <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all" className="accent-[var(--accent)]" />
               </th>
               <SortHead label="Customer" column="name" state={state} path={path} />
+              <SortHead label="Level" column="loyaltyPence" state={state} path={path} />
+              <SortHead label="Topped up" column="loyaltyPence" state={state} path={path} className="text-right" />
               <SortHead label="Balance" column="balancePence" state={state} path={path} className="text-right" />
               <SortHead label="Orders" column="orders" state={state} path={path} className="text-right" />
               <SortHead label="Joined" column="createdAt" state={state} path={path} />
@@ -143,6 +149,13 @@ export function CustomersTable({
                       </span>
                     </Link>
                   </td>
+                  <td className="px-3 py-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium" style={{ color: user.levelColor, borderColor: `${user.levelColor}66` }}>
+                      {user.levelIcon ? <img src={user.levelIcon} alt="" width={14} height={14} /> : null}
+                      {user.levelName}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums">{user.toppedUp}</td>
                   <td className="px-3 py-3 text-right tabular-nums">
                     <span className="figure">{user.balance}</span>
                   </td>

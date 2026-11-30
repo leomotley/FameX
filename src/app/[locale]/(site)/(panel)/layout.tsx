@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { getTranslations } from "next-intl/server";
+import { DiscordJoinPrompt } from "@/components/discord-join-prompt";
 import { ImpersonationBar } from "@/components/impersonation-bar";
 import { RewardMoments } from "@/components/reward-moments";
 import { Shell } from "@/components/shell";
@@ -8,18 +10,25 @@ import { prisma } from "@/lib/db";
 import { ensureAvatar } from "@/lib/avatars";
 import { ensureWelcome, rewardState } from "@/lib/rewards";
 import { MaintenanceNotice } from "@/components/maintenance";
+import { LevelUp } from "@/components/loyalty";
+import { LoyaltyProvider } from "@/components/loyalty-context";
 import { TopUpProvider } from "@/components/top-up";
+import { famexInviteUrl } from "@/lib/discord-join";
+import { loyaltyFor } from "@/lib/loyalty";
 import { isStaff } from "@/lib/roles";
 import { impersonation, requireUser } from "@/lib/session";
+import { claimReferral } from "@/lib/referral";
 import { getSettings } from "@/lib/settings";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const [user, viewing, settings] = await Promise.all([requireUser(), impersonation(), getSettings()]);
+  if (!viewing) await claimReferral(user.id).catch(() => undefined);
   const closed = settings.maintenance && !isStaff(user.role);
   const image = await ensureAvatar(user.id, user.image);
-  const [welcome, reward, finished] = await Promise.all([
+  const [welcome, reward, loyalty, finished] = await Promise.all([
     ensureWelcome(user.id),
     rewardState(user.id),
+    loyaltyFor(user.id),
     prisma.order.findMany({
       where: { userId: user.id, status: { in: ["Completed", "Partial"] } },
       orderBy: { updatedAt: "desc" },
@@ -34,6 +43,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     getTranslations("errors"),
     prisma.paymentMethod.findMany({ where: { enabled: true }, orderBy: { sortOrder: "asc" } }),
   ]);
+  const askDiscord = !viewing && !user.discordId && (await cookies()).get("fx_discord_prompt")?.value === "1";
+  const inviteUrl = askDiscord ? await famexInviteUrl() : "";
   const items = [
     { href: "/dashboard", label: t("dashboard") },
     { href: "/new-order", label: t("newOrder") },
@@ -63,7 +74,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           }))}
         />
         {viewing ? <ImpersonationBar name={viewing.target.name} /> : null}
+        {askDiscord ? <DiscordJoinPrompt inviteUrl={inviteUrl} /> : null}
         {!closed && !settings.ordersOpen && !isStaff(user.role) ? <p className="mb-6 text-sm text-ink-muted">Ordering is paused.</p> : null}
+        <LoyaltyProvider value={loyalty}>
+        <LevelUp level={loyalty.celebrate} />
         <TopUpProvider
           balancePence={user.balancePence}
           methods={methods.map((method) => ({ id: method.id, name: method.name, instructions: method.instructions, provider: method.provider, minPence: method.minPence, maxPence: method.maxPence, feeFixedPence: method.feeFixedPence, feeVariableBps: method.feeVariableBps }))}
@@ -72,6 +86,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         >
           {closed ? <MaintenanceNotice message={settings.maintenanceMessage} /> : children}
         </TopUpProvider>
+        </LoyaltyProvider>
       </div>
     </Shell>
   );

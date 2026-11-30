@@ -8,6 +8,8 @@ import { AdminPagination } from "@/components/admin/pagination";
 import { PageHeader } from "@/components/admin/page-header";
 import { listHref, listState } from "@/lib/admin-list";
 import { formatPence, formatShortDate } from "@/lib/format";
+import { headlineRole, levelFor } from "@/lib/loyalty-levels";
+import { loyaltyPenceForUsers } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 
@@ -24,6 +26,8 @@ const sortOptions = [
   { value: "emailVerified", dir: "desc" as const, label: "Verified first" },
   { value: "twoFactorEnabled", dir: "desc" as const, label: "2FA on first" },
   { value: "discordName", dir: "asc" as const, label: "Discord, A to Z" },
+  { value: "loyaltyPence", dir: "desc" as const, label: "Topped up, high to low" },
+  { value: "loyaltyPence", dir: "asc" as const, label: "Topped up, low to high" },
 ];
 
 const people: Prisma.UserWhereInput = { role: { in: ["customer", "admin", "owner"] } };
@@ -79,6 +83,7 @@ export default async function CustomersPage({
     ]),
     getTranslations("admin"),
   ]);
+  const toppedUp = await loyaltyPenceForUsers(users.map((user) => user.id));
 
   const exportQuery = new URLSearchParams({ kind: "customers" });
   if (state.q) exportQuery.set("q", state.q);
@@ -128,6 +133,16 @@ export default async function CustomersPage({
           banned: user.banned,
           disabled: user.disabled,
           role: user.role,
+          ...(() => {
+            const mark = headlineRole({
+              siteRole: user.role,
+              discordRoles: user.discordRoles,
+              loyaltyName: levelFor(toppedUp.get(user.id) ?? user.loyaltyPence).name,
+              boosting: user.discordBoosting,
+            });
+            return { levelName: mark.name, levelColor: mark.color, levelIcon: mark.icon };
+          })(),
+          toppedUp: formatPence(toppedUp.get(user.id) ?? user.loyaltyPence),
         }))}
       />
       <AdminPagination path={path} state={listStateValue} total={total} />

@@ -117,6 +117,7 @@ export function toServiceView(service: Service, categories: Map<string, string>,
     refill: service.refill,
     cancel: service.cancel,
     ratePence: listRatePence(service, settings, discountBps),
+    fullRatePence: listRatePence(service, settings, 0),
     description: service.description,
   };
 }

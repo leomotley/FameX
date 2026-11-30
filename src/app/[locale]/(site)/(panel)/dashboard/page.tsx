@@ -2,10 +2,12 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { PageHead } from "@/components/page-head";
+import { LoyaltyCard } from "@/components/loyalty";
 import { RewardCard } from "@/components/reward-card";
 import { catalogueCopy } from "@/lib/catalogue-name";
 import { PlatformIcon } from "@/components/platform-icon";
 import { formatCount, formatPence } from "@/lib/format";
+import { loyaltyFor } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
 import { rewardState } from "@/lib/rewards";
 import { requireUser } from "@/lib/session";
@@ -17,7 +19,7 @@ export default async function DashboardPage() {
   month.setDate(1);
   month.setHours(0, 0, 0, 0);
   const open = ["Pending", "Queued", "Sending", "In progress", "Processing"];
-  const [t, ordersT, reward, fresh, orders, inProgress, completed, spent] = await Promise.all([
+  const [t, ordersT, reward, fresh, orders, inProgress, completed, spent, loyalty] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("orders"),
     rewardState(user.id),
@@ -26,6 +28,7 @@ export default async function DashboardPage() {
     prisma.order.count({ where: { userId: user.id, status: { in: open } } }),
     prisma.order.count({ where: { userId: user.id, status: { in: ["Completed", "Partial"] } } }),
     prisma.order.aggregate({ where: { userId: user.id, createdAt: { gte: month }, status: { notIn: ["Canceled", "Cancelled", "Refunded", "Failed"] } }, _sum: { chargePence: true } }),
+    loyaltyFor(user.id),
   ]);
   const balance = fresh?.balancePence ?? user.balancePence;
   return (
@@ -62,6 +65,9 @@ export default async function DashboardPage() {
             <p className="mt-2 font-display text-2xl font-bold tracking-[-0.04em] sm:mt-3 sm:text-4xl">{value}</p>
           </article>
         ))}
+      </div>
+      <div className="mt-4">
+        <LoyaltyCard loyalty={loyalty} balancePence={balance} discordLinked={Boolean(user.discordId)} />
       </div>
       <article className="mt-6 md:mt-4 md:rounded-[16px] md:border md:border-line md:bg-surface">
         <div className="md:flex md:items-center md:justify-between md:px-5 md:py-4">

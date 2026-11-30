@@ -7,6 +7,7 @@ import { depositFeePence, penceToRateString } from "./money";
 import { placeOrder, refillStatus, requestCancel, requestRefill } from "./orders";
 import { categoryNames, toServiceView } from "./services";
 import { isStaff } from "./roles";
+import { loyaltyFor } from "./loyalty";
 import { getSettings } from "./settings";
 
 function orderError(error: string) {
@@ -39,8 +40,9 @@ export async function runCustomerAction(user: User, params: Record<string, strin
       categoryNames(),
       getSettings(),
     ]);
+    const loyalty = await loyaltyFor(user.id);
     return services.map((service) => {
-      const view = toServiceView(service, categories, settings, user.discountBps);
+      const view = toServiceView(service, categories, settings, loyalty.appliedBps);
       return {
         service: view.providerServiceId,
         name: view.name,
