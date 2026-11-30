@@ -5,7 +5,7 @@ import { Eye, Ban, Package, PackageX, ShieldCheck } from "lucide-react";
 import { impersonateAction, setUserAccessAction } from "@/lib/actions/admin";
 import { avatarFor } from "@/lib/avatars";
 import { PAGE_SIZE, listHref, listState } from "@/lib/admin-list";
-import { formatPence } from "@/lib/format";
+import { formatDateTime, formatPence } from "@/lib/format";
 import { prisma } from "@/lib/db";
 
 const sorts = [
@@ -79,6 +79,11 @@ export default async function CustomersPage({
             </p>
             <p className="mt-1 text-sm text-ink-muted">
               <span className="figure">{formatPence(user.balancePence)}</span>
+              {" · "}
+              {formatDateTime(user.createdAt)}
+              {user.signupIp ? ` · ${user.signupIp}` : ""}
+              {user.emailVerified ? " · email verified" : " · email unverified"}
+              {user.twoFactorEnabled ? " · 2FA on" : " · 2FA off"}
               {user.banned ? " · sign-in blocked" : ""}
               {user.disabled ? " · orders off" : ""}
             </p>

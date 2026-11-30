@@ -8,16 +8,24 @@ export function deviceFromAgent(agent: string) {
   return os ? `${browser} on ${os}` : browser;
 }
 
-async function locate(ip: string) {
-  if (!ip || ip === "unknown" || /^(127\.|10\.|192\.168\.|::1|0\.0\.0\.0|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) return "This network";
+export async function placeFromIp(ip: string) {
+  if (!ip || ip === "unknown" || /^(127\.|10\.|192\.168\.|::1|0\.0\.0\.0|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) {
+    return { label: ip ? "This network" : "", city: "", country: "" };
+  }
   try {
     const response = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(2000) });
     const data = (await response.json()) as { success?: boolean; city?: string; country?: string };
-    if (!data.success) return "";
-    return [data.city, data.country].filter(Boolean).join(", ");
+    if (!data.success) return { label: "", city: "", country: "" };
+    const city = data.city?.trim() || "";
+    const country = data.country?.trim() || "";
+    return { label: [city, country].filter(Boolean).join(", "), city, country };
   } catch {
-    return "";
+    return { label: "", city: "", country: "" };
   }
+}
+
+async function locate(ip: string) {
+  return (await placeFromIp(ip)).label || (ip ? "This network" : "");
 }
 
 export async function noteSession(sessionId: string, userId: string) {

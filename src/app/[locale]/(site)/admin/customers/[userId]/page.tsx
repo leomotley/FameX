@@ -15,6 +15,7 @@ import { catalogueCopy } from "@/lib/catalogue-name";
 import { bpsToPercent, formatDateTime, formatPence } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
 import { prisma } from "@/lib/db";
+import { placeFromIp } from "@/lib/session-log";
 import { statusLabel } from "@/lib/status";
 import { getTranslations } from "next-intl/server";
 
@@ -70,7 +71,7 @@ export default async function CustomerPage({
   const orderPage = pageOf(query.op);
   const sessionPage = pageOf(query.sp);
   const rewardPage = pageOf(query.rp);
-  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal] = await Promise.all([
+  const [user, ordersT, ledger, ledgerTotal, orders, orderTotal, sessions, sessionTotal, rewards, rewardTotal, twoFactorRows, credential] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId } }),
     getTranslations("orders"),
     prisma.ledgerEntry.findMany({ where: ledgerFilter, orderBy: { createdAt: "desc" }, skip: (ledgerPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
@@ -81,8 +82,38 @@ export default async function CustomerPage({
     prisma.session.count({ where: { userId } }),
     prisma.rewardClaim.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, skip: (rewardPage - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.rewardClaim.count({ where: { userId } }),
+    prisma.twoFactor.findMany({ where: { userId }, orderBy: { id: "asc" } }),
+    prisma.account.findFirst({ where: { userId, providerId: "credential" }, select: { id: true, createdAt: true, updatedAt: true, password: true } }),
   ]);
   if (!user) notFound();
+  const signupPlace = await placeFromIp(user.signupIp || "");
+  const latestSession = sessions[0];
+  const twoFactorOn = Boolean(user.twoFactorEnabled);
+  const twoFactorLocked = twoFactorRows.some((row) => row.lockedUntil && row.lockedUntil > new Date());
+  const passwordKind = credential?.password?.startsWith("$argon2")
+    ? "Legacy Argon2"
+    : credential?.password
+      ? "Modern"
+      : "None";
+  const meta = [
+    ["Role", user.role],
+    ["Signed up", formatDateTime(user.createdAt)],
+    ["Sign-up IP", user.signupIp || "Not recorded"],
+    ["Sign-up place", signupPlace.label || (user.signupIp ? "Unknown" : "Not recorded")],
+    ["Country", signupPlace.country || (user.signupIp ? "Unknown" : "Not recorded")],
+    ["Email verified", user.emailVerified ? "Yes" : "No"],
+    ["Two-factor", twoFactorOn ? (twoFactorLocked ? "On · locked" : "On") : "Off"],
+    ["Authenticator keys", String(twoFactorRows.length)],
+    ["Password", passwordKind],
+    ["Discord", user.discordName || user.discordId || "Not connected"],
+    ["Referral code", user.referralCode],
+    ["Discount", `${bpsToPercent(user.discountBps)}%`],
+    ["Sign-in", user.banned ? "Blocked" : "Allowed"],
+    ["Orders", user.disabled ? "Off" : "Allowed"],
+    ["Latest session", latestSession ? formatDateTime(latestSession.createdAt) : "None"],
+    ["Latest location", latestSession?.location || latestSession?.ipAddress || "None"],
+    ["Updated", formatDateTime(user.updatedAt)],
+  ] as const;
   const ledgerRows = await ledgerViews(ledger, "admin");
   const back = `/admin/customers/${user.id}`;
   return (
@@ -105,6 +136,15 @@ export default async function CustomerPage({
           <ImpersonateDialog userId={user.id} name={user.name} label="View as user" confirm="View account" cancel="Cancel" returnTo={back} />
         </div>
       </div>
+      <h2 className="h2 mt-10">Account</h2>
+      <dl className="mt-4 grid gap-3">
+        {meta.map(([label, value]) => (
+          <div key={label} className="grid gap-1 border-b border-line py-3 sm:grid-cols-[10rem_1fr]">
+            <dt className="text-sm text-ink-muted">{label}</dt>
+            <dd className="break-all">{value}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">
       <form action={updateCustomerAction} className="grid gap-3 rounded-[16px] border border-line bg-surface p-4">
         <input type="hidden" name="userId" value={user.id} />
