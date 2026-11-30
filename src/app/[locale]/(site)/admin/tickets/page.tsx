@@ -10,6 +10,7 @@ import { StatusPill } from "@/components/admin/status-pill";
 import { listHref, listState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
 import { formatShortDateTime } from "@/lib/format";
+import { ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 
@@ -63,7 +64,15 @@ export default async function AdminTicketsPage({
   const tab = ["", "open", "answered", "closed"].includes(state.tab) ? state.tab : "";
   const where: Prisma.TicketWhereInput = {
     ...tabWhere(tab),
-    ...(state.q ? { OR: [{ subject: { contains: state.q } }, { user: { email: { contains: state.q } } }] } : {}),
+    ...(state.q
+      ? {
+          OR: [
+            { subject: { contains: state.q } },
+            { user: { email: { contains: state.q } } },
+            ...(/^\d{1,6}$/.test(state.q) ? [{ number: Number(state.q) }] : []),
+          ],
+        }
+      : {}),
   };
   const listStateValue = { ...state, sort, tab, filter: "" };
   const path = "/admin/tickets";
@@ -116,7 +125,7 @@ export default async function AdminTicketsPage({
               <tr key={ticket.id} className="border-b border-line last:border-0 hover:bg-surface/70">
                 <td className="max-w-[18rem] truncate px-3 py-3">
                   <Link href={`/admin/tickets/${ticket.id}`} className="text-ink">
-                    {ticket.subject}
+                    {ticket.number ? `${ticketNumberLabel(ticket.number)} · ` : ""}{ticket.subject}
                   </Link>
                 </td>
                 <td className="px-3 py-3">

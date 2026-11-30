@@ -7,6 +7,7 @@ import { ReplyForm } from "@/components/ticket-form";
 import { closeTicketAction, reopenTicketAction } from "@/lib/actions/support";
 import { avatarFor, ensureAvatar } from "@/lib/avatars";
 import { formatShortDateTime } from "@/lib/format";
+import { discordTicketUrl, ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
 import { isStaff } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
@@ -49,7 +50,7 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="h1 min-w-0 break-words">{ticket.subject}</h1>
+          <h1 className="h1 min-w-0 break-words">{ticket.number ? `${ticketNumberLabel(ticket.number)} · ` : ""}{ticket.subject}</h1>
           <StatusPill tone={ticketTone(ticket.status)}>{statusLabel}</StatusPill>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -132,6 +133,19 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
           <div className="rounded-[16px] border border-line bg-surface p-4">
             <h2 className="h3">Ticket details</h2>
             <dl className="mt-3 grid gap-0">
+              <DetailRow label="Number" value={ticket.number ? ticketNumberLabel(ticket.number) : "Website only"} />
+              <DetailRow
+                label="Discord"
+                value={
+                  ticket.discordChannelId ? (
+                    <a href={discordTicketUrl(ticket.discordChannelId)} className="text-ink underline-offset-2 hover:underline">
+                      Open channel
+                    </a>
+                  ) : (
+                    "Not linked"
+                  )
+                }
+              />
               <DetailRow label="Status" value={<StatusPill tone={ticketTone(ticket.status)}>{statusLabel}</StatusPill>} />
               <DetailRow label="Opened" value={formatShortDateTime(ticket.createdAt)} />
               <DetailRow label="Updated" value={formatShortDateTime(ticket.updatedAt)} />

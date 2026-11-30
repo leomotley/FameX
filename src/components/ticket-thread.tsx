@@ -4,6 +4,7 @@ import { closeTicketAction } from "@/lib/actions/support";
 import { ReplyForm } from "@/components/ticket-form";
 import { ensureAvatar } from "@/lib/avatars";
 import { formatDateTime } from "@/lib/format";
+import { discordTicketUrl, ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
 import { isStaff } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
@@ -24,10 +25,16 @@ export async function TicketThread({ ticketId }: { ticketId: string }) {
   const status = ticket.status === "answered" ? t("answered") : ticket.status === "closed" ? t("closed") : t("open");
   return (
     <section className="max-w-3xl">
-      <h1 className="h1">{ticket.subject}</h1>
+      <h1 className="h1">{ticket.number ? `${ticketNumberLabel(ticket.number)} · ` : ""}{ticket.subject}</h1>
       <p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-muted">
         <span>{status}</span>
+        {ticket.discordChannelId ? (
+          <a href={discordTicketUrl(ticket.discordChannelId)} className="text-ink underline-offset-2 hover:underline">
+            Open in Discord
+          </a>
+        ) : null}
       </p>
+      {ticket.discordChannelId ? <p className="mt-2 text-sm text-ink-muted">Replies here show in the Discord ticket, and replies there show here. Anyone in the Discord channel can close it.</p> : null}
       <div className="mt-6 grid gap-3">
         {ticket.messages.map((message) => {
           const mine = message.authorId === user.id;

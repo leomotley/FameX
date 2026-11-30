@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHead } from "@/components/page-head";
 import { TicketForm } from "@/components/ticket-form";
 import { formatDate } from "@/lib/format";
+import { ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
@@ -29,7 +30,7 @@ export default async function SupportPage() {
           {tickets.map((ticket) => (
             <Link key={ticket.id} href={`/support/${ticket.id}`} className="flex flex-col items-start gap-1 border-b border-line py-4 last:border-0 md:flex-row md:items-center md:justify-between">
               <span>
-                <span className="block text-sm font-medium">{ticket.subject}</span>
+                <span className="block text-sm font-medium">{ticket.number ? `${ticketNumberLabel(ticket.number)} · ` : ""}{ticket.subject}</span>
                 <span className="text-xs text-ink-muted">{formatDate(ticket.updatedAt)}</span>
               </span>
               <span className={`rounded-full px-2 py-0.5 text-xs ${ticket.status === "open" ? "bg-accent text-accent-ink" : "bg-surface-raised text-ink-muted"}`}>

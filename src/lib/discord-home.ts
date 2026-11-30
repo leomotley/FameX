@@ -50,7 +50,7 @@ const GUIDES: Guide[] = [
     description: "Connect Discord from your FameX account first. These commands are for your account and for support. Purchases are not taken in Discord.",
     fields: [
       { name: "Your account", value: "`/balance` shows your balance and level.\n`/daily` claims today's reward.\n`/connect` explains how to link Discord from your FameX account." },
-      { name: "Support", value: "`/ticket` opens a private support channel.\n`/tickets` lists your latest tickets.\nYou can also use the buttons in <#1191803685420937216>." },
+      { name: "Support", value: "`/ticket` opens a private numbered ticket.\n`/tickets` lists your latest tickets.\nYou can also choose a topic in <#1191803685420937216>. Anyone in the ticket can close it." },
       { name: "What the bot tells you", value: "If Discord is connected, FameX sends you a direct message about your own balance, a referral credit, a new loyalty level, or a staff reply. These are one-to-one messages about your account, not announcements." },
       { name: "Not for sale", value: "Do not use the bot, or this server, to buy, sell, or advertise engagement. That includes members, invites, votes, and anything similar." },
     ],
@@ -59,7 +59,7 @@ const GUIDES: Guide[] = [
 
 const TICKET_PANEL = {
   title: "Talk to FameX",
-  description: "Open a private ticket with the FameX bot. Staff reply in the channel, and the same thread shows on your FameX account.\n\nChoose the closest topic. You will be asked for a subject and a short message.",
+  description: "Choose a topic below. A private numbered ticket opens straight away. Anyone in that channel can close it, and the same thread is on your FameX account.",
   fields: [
     { name: "Order", value: "A live order, a refill, or a result that looks wrong." },
     { name: "Payment", value: "A top-up that has not landed, or a balance question." },
@@ -70,10 +70,17 @@ const TICKET_PANEL = {
     {
       type: 1,
       components: [
-        { type: 2, style: 1, label: "Order", custom_id: "fx-ticket:order" },
-        { type: 2, style: 1, label: "Payment", custom_id: "fx-ticket:payment" },
-        { type: 2, style: 1, label: "Account", custom_id: "fx-ticket:account" },
-        { type: 2, style: 2, label: "Something else", custom_id: "fx-ticket:other" },
+        {
+          type: 3,
+          custom_id: "fx-ticket-open",
+          placeholder: "Choose a topic",
+          options: [
+            { label: "Order", value: "order", description: "A live order, a refill, or a result that looks wrong" },
+            { label: "Payment", value: "payment", description: "A top-up that has not landed, or a balance question" },
+            { label: "Account", value: "account", description: "Sign-in, Discord connect, or a loyalty question" },
+            { label: "Something else", value: "other", description: "Anything that is not covered above" },
+          ],
+        },
       ],
     },
   ],

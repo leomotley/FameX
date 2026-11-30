@@ -74,11 +74,15 @@ export async function importTicketChannel(channel: GuildBasedChannel | null) {
   if (!discordId) return;
   const user = await prisma.user.findUnique({ where: { discordId }, select: { id: true } });
   if (!user) return;
+  const parsed = ticketChannel.name.match(/(\d+)$/);
+  const number = parsed ? Number(parsed[1]) : null;
+  const taken = number ? await prisma.ticket.findUnique({ where: { number }, select: { id: true } }) : null;
   const ticket = await prisma.ticket.create({
     data: {
       userId: user.id,
-      subject: `Discord: ${ticketChannel.name}`.slice(0, 180),
-      status: "open",
+      number: taken ? null : number,
+      subject: number ? `Ticket #${ticketDigits(number)}` : `Discord: ${ticketChannel.name}`.slice(0, 180),
+      status: /^closed-/i.test(ticketChannel.name) ? "closed" : "open",
       discordChannelId: ticketChannel.id,
     },
   }).catch(() => null);
@@ -89,40 +93,122 @@ export async function importTicketChannel(channel: GuildBasedChannel | null) {
   for (const message of ordered) await recordMessage(ticket.id, user.id, message);
 }
 
+async function attachChannelTicket(message: Message) {
+  const name = "name" in message.channel ? message.channel.name : "";
+  const match = name.match(/^(?:closed-)?ticket-(\d+)$/i);
+  if (!match || message.author.bot) return null;
+  const email = message.content.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0]?.toLowerCase() ?? "";
+  const byDiscord = await prisma.user.findUnique({ where: { discordId: message.author.id }, select: { id: true } });
+  const byEmail = email ? await prisma.user.findFirst({ where: { email }, select: { id: true } }) : null;
+  const user = byDiscord ?? byEmail;
+  if (!user) return null;
+  const number = Number(match[1]);
+  const taken = await prisma.ticket.findUnique({ where: { number }, select: { id: true } });
+  const ticket = await prisma.ticket.create({
+    data: {
+      userId: user.id,
+      number: taken ? null : number,
+      subject: `Ticket #${ticketDigits(number)}`,
+      status: name.startsWith("closed-") ? "closed" : "open",
+      discordChannelId: message.channelId,
+    },
+  }).catch(() => null);
+  if (!ticket) return null;
+  const history = await message.channel.messages.fetch({ limit: 30 }).catch(() => null);
+  if (history) {
+    const ordered = [...history.values()].sort((left, right) => left.createdTimestamp - right.createdTimestamp);
+    for (const item of ordered) await recordMessage(ticket.id, user.id, item);
+  }
+  return ticket;
+}
+
 export async function recordTicketChannelMessage(message: Message) {
   if (!message.guildId || message.guildId !== FAMEX_GUILD_ID) return;
   if (message.author.id === message.client.user?.id) return;
-  const ticket = await prisma.ticket.findUnique({ where: { discordChannelId: message.channelId }, select: { id: true, userId: true, status: true } });
-  if (!ticket || ticket.status === "closed") return;
+  let ticket = await prisma.ticket.findUnique({ where: { discordChannelId: message.channelId }, select: { id: true, userId: true, status: true } });
+  if (!ticket) {
+    const attached = await attachChannelTicket(message);
+    if (!attached) return;
+    return;
+  }
+  if (ticket.status === "closed") return;
   await recordMessage(ticket.id, ticket.userId, message);
   const linked = message.author.bot ? null : await prisma.user.findUnique({ where: { discordId: message.author.id }, select: { id: true, role: true } });
   const staff = linked ? linked.role === "owner" || linked.role === "admin" || message.member?.roles.cache.some((role) => STAFF_ROLE_IDS.includes(role.id)) : false;
-  if (staff && linked?.id !== ticket.userId) {
-    await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "answered" } }).catch(() => undefined);
+  const next = staff && linked?.id !== ticket.userId ? "answered" : ticket.status === "answered" ? "open" : "";
+  if (next) await prisma.ticket.update({ where: { id: ticket.id }, data: { status: next } }).catch(() => undefined);
+}
+
+const TICKETS_CHANNEL_ID = "1191803685420937216";
+const TOPICS: Record<string, string> = {
+  order: "Order",
+  payment: "Payment",
+  account: "Account",
+  other: "Something else",
+};
+
+export function ticketTopic(kind: string) {
+  return TOPICS[kind] ?? "Support";
+}
+
+function ticketDigits(number: number) {
+  return String(number).padStart(4, "0");
+}
+
+function closeButton() {
+  return { type: 1, components: [{ type: 2, style: 4, label: "Close", custom_id: "fx-close", emoji: { name: "🔒" } }] };
+}
+
+function reopenButton() {
+  return { type: 1, components: [{ type: 2, style: 3, label: "Reopen", custom_id: "fx-reopen" }] };
+}
+
+async function botToken() {
+  return (await prisma.setting.findUnique({ where: { id: "default" }, select: { discordBotToken: true } }))?.discordBotToken.trim() || "";
+}
+
+async function nextTicketNumber(token: string) {
+  const [row, listed] = await Promise.all([
+    prisma.ticket.aggregate({ _max: { number: true } }),
+    token
+      ? fetch(`https://discord.com/api/v10/guilds/${FAMEX_GUILD_ID}/channels`, { headers: { Authorization: `Bot ${token}` } }).then((response) =>
+          response.ok ? (response.json() as Promise<{ name?: string }[]>) : [],
+        )
+      : Promise.resolve([]),
+  ]);
+  let max = row._max.number ?? 0;
+  for (const channel of listed) {
+    const match = channel.name?.match(/^(?:closed-)?ticket-(\d+)$/i);
+    if (match) max = Math.max(max, Number(match[1]));
   }
+  return max + 1;
 }
 
-function ticketSlug(name: string) {
-  const clean = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-  return clean || "member";
+async function resetTicketMenu(token: string) {
+  const messages = await fetch(`https://discord.com/api/v10/channels/${TICKETS_CHANNEL_ID}/messages?limit=20`, {
+    headers: { Authorization: `Bot ${token}` },
+  }).then((response) => (response.ok ? (response.json() as Promise<{ id: string; embeds?: { footer?: { text?: string } }[]; components?: unknown[] }[]>) : []));
+  const panel = messages.find((message) => message.embeds?.some((embed) => embed.footer?.text === "FameX tickets"));
+  if (!panel?.components) return;
+  await fetch(`https://discord.com/api/v10/channels/${TICKETS_CHANNEL_ID}/messages/${panel.id}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ components: panel.components, allowed_mentions: { parse: [] } }),
+  }).catch(() => undefined);
 }
 
-export async function openDiscordTicket(input: { userId: string; discordId: string; username: string; subject: string; body: string }) {
+export async function openDiscordTicket(input: { userId?: string | null; discordId: string; username: string; subject: string; body: string; kind?: string }) {
   const subject = input.subject.trim().slice(0, 120);
   const body = input.body.trim().slice(0, 2000);
-  if (subject.length < 3 || body.length < 2) return { error: "Add a subject and a message." as const };
-  const open = await prisma.ticket.count({ where: { userId: input.userId, status: { not: "closed" }, discordChannelId: { not: null } } });
-  if (open >= 3) return { error: "You already have 3 open Discord tickets. Reply in one of those first." as const };
-  const ticket = await prisma.ticket.create({
-    data: {
-      userId: input.userId,
-      subject,
-      status: "open",
-      messages: { create: { authorId: input.userId, body } },
-    },
-  });
-  const token = (await prisma.setting.findUnique({ where: { id: "default" }, select: { discordBotToken: true } }))?.discordBotToken.trim() || "";
-  if (!token) return { ticketId: ticket.id, channelId: "" };
+  if (subject.length < 3) return { error: "Choose a topic first." as const };
+  if (input.userId) {
+    const open = await prisma.ticket.count({ where: { userId: input.userId, status: { not: "closed" }, discordChannelId: { not: null } } });
+    if (open >= 3) return { error: "You already have 3 open tickets. Reply in one of those, or close one." as const };
+  }
+  const token = await botToken();
+  if (!token) return { error: "Tickets are not available right now." as const };
+  const number = await nextTicketNumber(token);
+  const digits = ticketDigits(number);
   const me = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bot ${token}` } }).then((response) => response.json() as Promise<{ id?: string }>);
   const overwrites = [
     { id: FAMEX_GUILD_ID, type: 0, deny: String(VIEW) },
@@ -134,42 +220,51 @@ export async function openDiscordTicket(input: { userId: string; discordId: stri
     method: "POST",
     headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      name: `ticket-${ticketSlug(input.username)}`.slice(0, 90),
+      name: `ticket-${digits}`,
       type: 0,
       parent_id: SUPPORT_CATEGORY_ID,
-      topic: subject.slice(0, 180),
+      topic: `fx|${input.kind || "support"}|${input.discordId}|${subject}`.slice(0, 180),
       permission_overwrites: overwrites,
     }),
   });
-  if (!created.ok) return { ticketId: ticket.id, channelId: "" };
+  if (!created.ok) return { error: "The ticket channel could not be created. Try again in a moment." as const };
   const channel = (await created.json()) as { id?: string };
-  if (!channel.id) return { ticketId: ticket.id, channelId: "" };
-  await prisma.ticket.update({ where: { id: ticket.id }, data: { discordChannelId: channel.id } });
+  if (!channel.id) return { error: "The ticket channel could not be created. Try again in a moment." as const };
+  let ticketId = "";
+  if (input.userId) {
+    const ticket = await prisma.ticket.create({
+      data: {
+        userId: input.userId,
+        number,
+        subject,
+        status: "open",
+        discordChannelId: channel.id,
+        messages: { create: { authorId: input.userId, body: body || `Opened from Discord. Topic: ${subject}` } },
+      },
+    });
+    ticketId = ticket.id;
+  }
+  const accountLine = input.userId
+    ? "This ticket is on your FameX account. Replies here and replies on the website stay in one thread."
+    : "Reply with the email on your FameX account and this ticket will show there too. You can also connect Discord from the account page.";
   await discordBotPost(
     channel.id,
     {
       content: `<@${input.discordId}>`,
       embeds: [
         {
-          title: subject,
-          description: `${body}\n\nReply in this channel. FameX staff can see it on the website as well. Closing the ticket locks the channel. It is not deleted.`,
+          title: `Ticket #${digits}`,
+          description: `Support will be with you shortly.\n\n**Topic**\n${subject}${body ? `\n\n${body}` : ""}\n\n${accountLine}\n\nAnyone in this channel can close the ticket. Closing locks it and keeps the history.`,
           color: 0xc6ff3d,
           footer: { text: "FameX ticket" },
         },
       ],
-      components: [
-        {
-          type: 1,
-          components: [
-            { type: 2, style: 4, label: "Close ticket", custom_id: "fx-close" },
-            { type: 2, style: 2, label: "Reopen", custom_id: "fx-reopen" },
-          ],
-        },
-      ],
+      components: [closeButton()],
     },
     { users: [input.discordId] },
   );
-  return { ticketId: ticket.id, channelId: channel.id };
+  await resetTicketMenu(token);
+  return { ticketId, channelId: channel.id, number };
 }
 
 export async function mirrorTicketMessage(ticketId: string, messageId: string, authorName: string, body: string, staff: boolean) {
@@ -198,12 +293,6 @@ export async function mirrorTicketMessage(ticketId: string, messageId: string, a
   }
 }
 
-async function ticketActorCanClose(ticketUserId: string, actorId: string, roleIds: string[]) {
-  if (roleIds.some((id) => STAFF_ROLE_IDS.includes(id))) return true;
-  const user = await prisma.user.findUnique({ where: { id: ticketUserId }, select: { discordId: true } });
-  return user?.discordId === actorId;
-}
-
 export async function setDiscordTicketLock(channelId: string, locked: boolean) {
   const token = (await prisma.setting.findUnique({ where: { id: "default" }, select: { discordBotToken: true } }))?.discordBotToken.trim() || "";
   if (!token) return;
@@ -221,31 +310,45 @@ export async function setDiscordTicketLock(channelId: string, locked: boolean) {
       deny: String(locked ? deny | BigInt(SEND) : deny & ~BigInt(SEND)),
     };
   });
-  const name = channel.name?.replace(/^closed-/, "") ?? "ticket";
+  const digits = channel.name?.match(/(\d+)$/)?.[1];
+  const name = digits ? `${locked ? "closed" : "ticket"}-${digits}` : locked ? `closed-${(channel.name ?? "ticket").replace(/^closed-/, "")}` : (channel.name ?? "ticket").replace(/^closed-/, "");
   await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
     method: "PATCH",
     headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ permission_overwrites: overwrites, name: locked ? `closed-${name}`.slice(0, 100) : name }),
+    body: JSON.stringify({ permission_overwrites: overwrites, name: name.slice(0, 100) }),
   });
 }
 
-export async function closeDiscordTicket(channelId: string, actorId: string, roleIds: string[]) {
+export async function closeDiscordTicket(channelId: string, actorId: string) {
   const ticket = await prisma.ticket.findUnique({ where: { discordChannelId: channelId } });
-  if (!ticket || ticket.status === "closed") return "That ticket is already closed.";
-  if (!(await ticketActorCanClose(ticket.userId, actorId, roleIds))) return "Only the person who opened this ticket, or FameX staff, can close it.";
-  await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "closed" } });
+  if (ticket?.status === "closed") return "That ticket is already closed.";
+  if (ticket) await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "closed" } });
   await setDiscordTicketLock(channelId, true);
-  await discordBotPost(channelId, { embeds: [{ title: "Ticket closed", description: "This channel stays here so the conversation is kept. Staff can reopen it.", color: 0xc6ff3d }] });
+  await discordBotPost(
+    channelId,
+    {
+      content: /^\d{17,20}$/.test(actorId) ? `<@${actorId}> closed this ticket.` : "Closed from the FameX website.",
+      embeds: [{ title: "Ticket closed", description: "The channel stays so the conversation is kept. Anyone here can reopen it.", color: 0xc6ff3d }],
+      components: [reopenButton()],
+    },
+    { users: [actorId] },
+  );
   return "";
 }
 
-export async function reopenDiscordTicket(channelId: string, roleIds: string[]) {
-  if (!roleIds.some((id) => STAFF_ROLE_IDS.includes(id))) return "Only FameX staff can reopen a ticket.";
+export async function reopenDiscordTicket(channelId: string, actorId: string) {
   const ticket = await prisma.ticket.findUnique({ where: { discordChannelId: channelId } });
-  if (!ticket) return "This channel is not a FameX ticket.";
-  await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "open" } });
+  if (ticket) await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "open" } });
   await setDiscordTicketLock(channelId, false);
-  await discordBotPost(channelId, { embeds: [{ title: "Ticket reopened", description: "You can reply in this channel again.", color: 0xc6ff3d }] });
+  await discordBotPost(
+    channelId,
+    {
+      content: /^\d{17,20}$/.test(actorId) ? `<@${actorId}> reopened this ticket.` : "Reopened from the FameX website.",
+      embeds: [{ title: "Ticket reopened", description: "You can reply in this channel again. Anyone here can close it.", color: 0xc6ff3d }],
+      components: [closeButton()],
+    },
+    { users: [actorId] },
+  );
   return "";
 }
 

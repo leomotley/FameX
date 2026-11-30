@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "../db";
 import { clientIp, rateLimit } from "../rate-limit";
 import { isStaff } from "../roles";
-import { mirrorTicketMessage, openDiscordTicket, setDiscordTicketLock } from "../discord-tickets";
+import { closeDiscordTicket, mirrorTicketMessage, openDiscordTicket, reopenDiscordTicket } from "../discord-tickets";
 import { notifyUser } from "../discord-notify";
 import { requireUser } from "../session";
 
@@ -23,11 +23,13 @@ export async function createTicketAction(_state: TicketState, formData: FormData
   const linked = await prisma.user.findUnique({ where: { id: user.id }, select: { discordId: true, name: true } });
   if (linked?.discordId) {
     const opened = await openDiscordTicket({ userId: user.id, discordId: linked.discordId, username: linked.name || "member", subject, body });
-    if ("error" in opened) return { error: "support" };
-    revalidatePath("/support");
-    revalidatePath(`/support/${opened.ticketId}`);
-    revalidatePath("/admin/tickets");
-    return { notice: opened.ticketId };
+    if (!("error" in opened)) {
+      revalidatePath("/support");
+      revalidatePath(`/support/${opened.ticketId}`);
+      revalidatePath("/admin/tickets");
+      return { notice: opened.ticketId };
+    }
+    if (opened.error.includes("3 open")) return { error: "support" };
   }
   const ticket = await prisma.ticket.create({
     data: {
@@ -52,17 +54,22 @@ export async function replyTicketAction(_state: TicketState, formData: FormData)
   if (!isStaff(user.role) && ticket.userId !== user.id) return { error: "generic" };
   if (ticket.status === "closed" && !isStaff(user.role)) return { error: "generic" };
   const saved = await prisma.ticketMessage.create({ data: { ticketId, authorId: user.id, body } });
-  const nextStatus = andClose && isStaff(user.role) ? "closed" : isStaff(user.role) ? "answered" : "open";
-  await prisma.ticket.update({
-    where: { id: ticketId },
-    data: { status: nextStatus },
-  });
   const staff = isStaff(user.role);
+  const closing = andClose && staff;
   await mirrorTicketMessage(ticketId, saved.id, user.name || "FameX", body, staff).catch(() => undefined);
   if (staff && ticket.userId !== user.id && !ticket.discordChannelId) {
     notifyUser(ticket.userId, `Reply on ${ticket.subject}`, `${body.slice(0, 500)}\n\nOpen the ticket on famex.media to reply.`);
   }
-  if (andClose && staff && ticket.discordChannelId) await setDiscordTicketLock(ticket.discordChannelId, true).catch(() => undefined);
+  if (ticket.discordChannelId && closing) {
+    await closeDiscordTicket(ticket.discordChannelId, user.discordId || "").catch(() => undefined);
+  } else if (ticket.discordChannelId && ticket.status === "closed") {
+    await reopenDiscordTicket(ticket.discordChannelId, user.discordId || "").catch(() => undefined);
+  } else {
+    await prisma.ticket.update({
+      where: { id: ticketId },
+      data: { status: closing ? "closed" : staff ? "answered" : "open" },
+    });
+  }
   revalidatePath(`/support/${ticketId}`);
   revalidatePath("/support");
   revalidatePath("/admin/tickets");
@@ -74,9 +81,9 @@ export async function reopenTicketAction(formData: FormData) {
   const user = await requireUser();
   if (!isStaff(user.role)) return;
   const ticketId = String(formData.get("ticketId") ?? "");
-  await prisma.ticket.update({ where: { id: ticketId }, data: { status: "open" } });
   const ticket = await prisma.ticket.findUnique({ where: { id: ticketId }, select: { discordChannelId: true } });
-  if (ticket?.discordChannelId) await setDiscordTicketLock(ticket.discordChannelId, false).catch(() => undefined);
+  if (ticket?.discordChannelId) await reopenDiscordTicket(ticket.discordChannelId, user.discordId || "").catch(() => undefined);
+  await prisma.ticket.updateMany({ where: { id: ticketId, status: "closed" }, data: { status: "open" } });
   revalidatePath(`/support/${ticketId}`);
   revalidatePath("/support");
   revalidatePath("/admin/tickets");
@@ -89,8 +96,8 @@ export async function closeTicketAction(formData: FormData) {
   const ticket = await prisma.ticket.findUnique({ where: { id: ticketId } });
   if (!ticket) return;
   if (!isStaff(user.role) && ticket.userId !== user.id) return;
-  await prisma.ticket.update({ where: { id: ticketId }, data: { status: "closed" } });
-  if (ticket.discordChannelId) await setDiscordTicketLock(ticket.discordChannelId, true).catch(() => undefined);
+  if (ticket.discordChannelId) await closeDiscordTicket(ticket.discordChannelId, user.discordId || "").catch(() => undefined);
+  await prisma.ticket.updateMany({ where: { id: ticketId, status: { not: "closed" } }, data: { status: "closed" } });
   revalidatePath(`/support/${ticketId}`);
   revalidatePath("/support");
   revalidatePath("/admin/tickets");
