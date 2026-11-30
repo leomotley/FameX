@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="14" fill="#c6ff3d"/>
-  <polygon points="12.7,36.7 38.2,16.2 31.8,9.8 11.3,35.3" fill="#0a0a0a"/>
-  <polygon points="36.7,35.3 16.2,9.8 9.8,16.2 35.3,36.7" fill="#0a0a0a" stroke="#c6ff3d" stroke-width="4" stroke-linejoin="miter" paint-order="stroke"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><mask id="g" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><polygon points="36.7,35.3 16.2,9.8 9.8,16.2 35.3,36.7" fill="#000" stroke="#000" stroke-width="4" stroke-linejoin="miter"/></mask></defs><rect width="48" height="48" rx="14" fill="#C6FF3D"/><g fill="#0A0A0A"><polygon points="12.7,36.7 38.2,16.2 31.8,9.8 11.3,35.3" mask="url(#g)"/><polygon points="36.7,35.3 16.2,9.8 9.8,16.2 35.3,36.7"/></g></svg>

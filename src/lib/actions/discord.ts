@@ -6,7 +6,12 @@ import { hashToken } from "../oauth";
 import { prisma } from "../db";
 import { requireOwner, requireUser } from "../session";
 
-export type DiscordState = { error?: string; notice?: string; code?: string };
+export type DiscordState = { error?: string; notice?: string; code?: string; linkedName?: string };
+
+export async function discordLinkStatusAction(): Promise<{ linkedName: string }> {
+  const user = await requireUser();
+  return { linkedName: user.discordName || (user.discordId ? "Discord" : "") };
+}
 
 export async function discordCodeAction(_state: DiscordState): Promise<DiscordState> {
   const user = await requireUser();
@@ -51,6 +56,11 @@ export async function saveDiscordAction(_state: DiscordState, formData: FormData
   });
   revalidatePath("/admin/settings");
   revalidatePath("/account");
+  if (token) {
+    const { startDiscordPresence, stopDiscordPresence } = await import("../discord-presence");
+    await stopDiscordPresence();
+    await startDiscordPresence();
+  }
   return { notice: "saved" };
 }
 

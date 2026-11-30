@@ -41,6 +41,7 @@ jobs:
           mkdir -p .next/standalone/node_modules/@prisma
           cp -r node_modules/.prisma .next/standalone/node_modules/.prisma
           cp -r node_modules/@prisma/client .next/standalone/node_modules/@prisma/client
+          test -d .next/standalone/node_modules/discord.js
           cp package.json .next/standalone/package.json
           cp scripts/azure-boot.js .next/standalone/boot.js
           test -d .next/standalone/node_modules/.prisma
