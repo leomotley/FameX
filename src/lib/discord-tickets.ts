@@ -70,6 +70,14 @@ export async function importTicketChannel(channel: GuildBasedChannel | null) {
   if (!ticketChannel) return;
   const existing = await prisma.ticket.findUnique({ where: { discordChannelId: ticketChannel.id }, select: { id: true } });
   if (existing) return;
+  // FameX opens the channel then posts the brief. Wait for that before importing, or we race the website row and leave an empty ticket.
+  if (/^(?:closed-)?ticket-\d+$/i.test(ticketChannel.name)) {
+    const age = Date.now() - ticketChannel.createdTimestamp;
+    if (age < 8_000) {
+      const recent = await ticketChannel.messages.fetch({ limit: 1 }).catch(() => null);
+      if (!recent?.size) return;
+    }
+  }
   const discordId = await openerId(ticketChannel);
   if (!discordId) return;
   const user = await prisma.user.findUnique({ where: { discordId }, select: { id: true } });
@@ -186,9 +194,17 @@ async function botToken() {
 let issuedTicketNumber = 0;
 
 async function takeTicketNumber(token: string) {
-  if (!issuedTicketNumber) issuedTicketNumber = (await nextTicketNumber(token)) - 1;
-  issuedTicketNumber += 1;
-  return issuedTicketNumber;
+  let next = Math.max(issuedTicketNumber + 1, await nextTicketNumber(token));
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const taken = await prisma.ticket.findUnique({ where: { number: next }, select: { id: true } });
+    if (!taken) {
+      issuedTicketNumber = next;
+      return next;
+    }
+    next += 1;
+  }
+  issuedTicketNumber = next;
+  return next;
 }
 
 async function nextTicketNumber(token: string) {
@@ -196,12 +212,14 @@ async function nextTicketNumber(token: string) {
     prisma.ticket.aggregate({ _max: { number: true } }),
     token
       ? fetch(`https://discord.com/api/v10/guilds/${FAMEX_GUILD_ID}/channels`, { headers: { Authorization: `Bot ${token}` } }).then((response) =>
-          response.ok ? (response.json() as Promise<{ name?: string }[]>) : [],
+          response.ok ? (response.json() as Promise<{ name?: string; parent_id?: string | null }[]>) : [],
         )
       : Promise.resolve([]),
   ]);
-  let max = row._max.number ?? 0;
+  // Ticket Tool reached 0107. Never restart from 0001 when those channels are gone.
+  let max = Math.max(row._max.number ?? 0, issuedTicketNumber, 107);
   for (const channel of listed) {
+    if (channel.parent_id && channel.parent_id !== SUPPORT_CATEGORY_ID) continue;
     const match = channel.name?.match(/^(?:closed-)?ticket-(\d+)$/i);
     if (match) max = Math.max(max, Number(match[1]));
   }
@@ -222,75 +240,106 @@ async function resetTicketMenu(token: string) {
 }
 
 export async function openDiscordTicket(input: { userId?: string | null; discordId: string; username: string; subject: string; body: string; kind?: string }) {
-  const subject = input.subject.trim().slice(0, 120);
-  const body = input.body.trim().slice(0, 2000);
-  if (subject.length < 3) return { error: "Choose a topic first." as const };
-  if (input.userId) {
-    const open = await prisma.ticket.count({ where: { userId: input.userId, status: { not: "closed" }, discordChannelId: { not: null } } });
-    if (open >= 3) return { error: "You already have 3 open tickets. Reply in one of those, or close one." as const };
-  }
-  const token = await botToken();
-  if (!token) return { error: "Tickets are not available right now." as const };
-  const number = await takeTicketNumber(token);
-  const digits = ticketDigits(number);
-  const me = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bot ${token}` } }).then((response) => response.json() as Promise<{ id?: string }>);
-  const overwrites = [
-    { id: FAMEX_GUILD_ID, type: 0, deny: String(VIEW) },
-    ...STAFF_ROLE_IDS.map((id) => ({ id, type: 0, allow: String(TALK) })),
-    { id: input.discordId, type: 1, allow: String(TALK) },
-    ...(me.id ? [{ id: me.id, type: 1, allow: String(TALK | MANAGE) }] : []),
-  ];
-  const created = await fetch(`https://discord.com/api/v10/guilds/${FAMEX_GUILD_ID}/channels`, {
-    method: "POST",
-    headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: `ticket-${digits}`,
-      type: 0,
-      parent_id: SUPPORT_CATEGORY_ID,
-      topic: subject.slice(0, 100),
-      permission_overwrites: overwrites,
-    }),
-  });
-  if (!created.ok) return { error: "The ticket channel could not be created. Try again in a moment." as const };
-  const channel = (await created.json()) as { id?: string };
-  if (!channel.id) return { error: "The ticket channel could not be created. Try again in a moment." as const };
-  let ticketId = "";
-  if (input.userId) {
-    const ticket = await prisma.ticket.create({
-      data: {
-        userId: input.userId,
-        number,
-        subject,
-        status: "open",
-        discordChannelId: channel.id,
-        messages: { create: { authorId: input.userId, body: body || `Opened from Discord. Topic: ${subject}` } },
-      },
+  try {
+    const subject = input.subject.trim().slice(0, 120);
+    const body = input.body.trim().slice(0, 2000);
+    if (subject.length < 3) return { error: "Choose a topic first." as const };
+    if (input.userId) {
+      const open = await prisma.ticket.count({ where: { userId: input.userId, status: { not: "closed" }, discordChannelId: { not: null } } });
+      if (open >= 3) return { error: "You already have 3 open tickets. Reply in one of those, or close one." as const };
+    }
+    const token = await botToken();
+    if (!token) return { error: "Tickets are not available right now." as const };
+    const number = await takeTicketNumber(token);
+    const digits = ticketDigits(number);
+    const me = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bot ${token}` } }).then((response) => response.json() as Promise<{ id?: string }>);
+    const overwrites = [
+      { id: FAMEX_GUILD_ID, type: 0, deny: String(VIEW) },
+      ...STAFF_ROLE_IDS.map((id) => ({ id, type: 0, allow: String(TALK) })),
+      { id: input.discordId, type: 1, allow: String(TALK) },
+      ...(me.id ? [{ id: me.id, type: 1, allow: String(TALK | MANAGE) }] : []),
+    ];
+    const created = await fetch(`https://discord.com/api/v10/guilds/${FAMEX_GUILD_ID}/channels`, {
+      method: "POST",
+      headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: `ticket-${digits}`,
+        type: 0,
+        parent_id: SUPPORT_CATEGORY_ID,
+        topic: subject.slice(0, 100),
+        permission_overwrites: overwrites,
+      }),
     });
-    ticketId = ticket.id;
+    if (!created.ok) return { error: "The ticket channel could not be created. Try again in a moment." as const };
+    const channel = (await created.json()) as { id?: string };
+    if (!channel.id) return { error: "The ticket channel could not be created. Try again in a moment." as const };
+
+    const accountLine = input.userId
+      ? "This ticket is on your FameX account. Replies here and replies on the website stay in one thread."
+      : "Reply with the email on your FameX account and this ticket will show there too.";
+    const brief = {
+      content: `<@${input.discordId}>`,
+      embeds: [
+        {
+          title: `Ticket #${digits}`,
+          description: `Support will be with you shortly.\n\n${accountLine}\n\nClose asks for confirmation, then this channel is hidden from you. Staff can still open it.`,
+          color: 0xc6ff3d,
+          fields: [
+            { name: "Topic", value: subject.slice(0, 1024) },
+            { name: "Message", value: (body || "No message yet.").slice(0, 1024) },
+          ],
+          footer: { text: "FameX ticket" },
+        },
+      ],
+      components: [closeButton()],
+    };
+    // Post before the website row. A gateway import can steal discordChannelId and throw on create.
+    let posted = await discordBotPost(channel.id, brief, { users: [input.discordId] });
+    if (!posted) posted = await discordBotPost(channel.id, brief, { users: [input.discordId] });
+
+    let ticketId = "";
+    if (input.userId) {
+      const openerBody = body || `Opened from Discord. Topic: ${subject}`;
+      const existing = await prisma.ticket.findUnique({ where: { discordChannelId: channel.id }, select: { id: true } });
+      if (existing) {
+        await prisma.ticket
+          .update({
+            where: { id: existing.id },
+            data: {
+              number,
+              subject,
+              status: "open",
+              messages: { create: { authorId: input.userId, body: openerBody } },
+            },
+          })
+          .catch(() => undefined);
+        ticketId = existing.id;
+      } else {
+        const ticket = await prisma.ticket
+          .create({
+            data: {
+              userId: input.userId,
+              number,
+              subject,
+              status: "open",
+              discordChannelId: channel.id,
+              messages: { create: { authorId: input.userId, body: openerBody } },
+            },
+          })
+          .catch(() => null);
+        ticketId = ticket?.id || "";
+        if (!ticketId) {
+          const again = await prisma.ticket.findUnique({ where: { discordChannelId: channel.id }, select: { id: true } });
+          ticketId = again?.id || "";
+        }
+      }
+    }
+    void resetTicketMenu(token);
+    return { ticketId, channelId: channel.id, number };
+  } catch (error) {
+    console.error("openDiscordTicket failed:", error instanceof Error ? error.message : error);
+    return { error: "FameX could not finish that. Try again in a moment." as const };
   }
-  const accountLine = input.userId
-    ? "This ticket is on your FameX account. Replies here and replies on the website stay in one thread."
-    : "Reply with the email on your FameX account and this ticket will show there too.";
-  const brief = {
-    content: `<@${input.discordId}>`,
-    embeds: [
-      {
-        title: `Ticket #${digits}`,
-        description: `Support will be with you shortly.\n\n${accountLine}\n\nClose asks for confirmation, then this channel is hidden from you. Staff can still open it.`,
-        color: 0xc6ff3d,
-        fields: [
-          { name: "Topic", value: subject.slice(0, 1024) },
-          { name: "Message", value: (body || "No message yet.").slice(0, 1024) },
-        ],
-        footer: { text: "FameX ticket" },
-      },
-    ],
-    components: [closeButton()],
-  };
-  const posted = await discordBotPost(channel.id, brief, { users: [input.discordId] });
-  if (!posted) await discordBotPost(channel.id, brief, { users: [input.discordId] });
-  void resetTicketMenu(token);
-  return { ticketId, channelId: channel.id, number };
 }
 
 export async function mirrorTicketMessage(ticketId: string, messageId: string, authorName: string, body: string, staff: boolean) {

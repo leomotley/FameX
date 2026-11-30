@@ -610,7 +610,8 @@ function ticketFields(interaction: Interaction) {
 async function finishInteraction(_interaction: Interaction, task: () => Promise<string>) {
   try {
     return message(await task());
-  } catch {
+  } catch (error) {
+    console.error("Discord interaction failed:", error instanceof Error ? error.message : error);
     return message("FameX could not finish that. Try again in a moment.");
   }
 }

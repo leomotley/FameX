@@ -82,7 +82,10 @@ async function login(token: string, intents: GatewayIntentBits[]) {
     void syncDiscordBooster(member.id);
   });
   client.on(Events.ChannelCreate, (channel) => {
-    void importTicketChannel(channel);
+    void (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      await importTicketChannel(channel);
+    })();
   });
   client.on(Events.ChannelDelete, (channel) => {
     void closeTicketChannel(channel.id);
