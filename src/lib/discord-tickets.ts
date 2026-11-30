@@ -231,7 +231,7 @@ export async function openDiscordTicket(input: { userId?: string | null; discord
       name: `ticket-${digits}`,
       type: 0,
       parent_id: SUPPORT_CATEGORY_ID,
-      topic: `fx|${input.kind || "support"}|${input.discordId}|${subject}`.slice(0, 180),
+      topic: subject.slice(0, 100),
       permission_overwrites: overwrites,
     }),
   });
@@ -254,23 +254,25 @@ export async function openDiscordTicket(input: { userId?: string | null; discord
   }
   const accountLine = input.userId
     ? "This ticket is on your FameX account. Replies here and replies on the website stay in one thread."
-    : "Reply with the email on your FameX account and this ticket will show there too. You can also connect Discord from the account page.";
-  await discordBotPost(
-    channel.id,
-    {
-      content: `<@${input.discordId}>`,
-      embeds: [
-        {
-          title: `Ticket #${digits}`,
-          description: `Support will be with you shortly.\n\n**Topic**\n${subject}${body ? `\n\n${body}` : ""}\n\n${accountLine}\n\nAnyone in this channel can close the ticket. Closing locks it and keeps the history.`,
-          color: 0xc6ff3d,
-          footer: { text: "FameX ticket" },
-        },
-      ],
-      components: [closeButton()],
-    },
-    { users: [input.discordId] },
-  );
+    : "Reply with the email on your FameX account and this ticket will show there too.";
+  const brief = {
+    content: `<@${input.discordId}>`,
+    embeds: [
+      {
+        title: `Ticket #${digits}`,
+        description: `Support will be with you shortly.\n\n${accountLine}`,
+        color: 0xc6ff3d,
+        fields: [
+          { name: "Topic", value: subject.slice(0, 1024) },
+          { name: "Message", value: (body || "No message yet.").slice(0, 1024) },
+        ],
+        footer: { text: "FameX ticket" },
+      },
+    ],
+    components: [closeButton()],
+  };
+  const posted = await discordBotPost(channel.id, brief, { users: [input.discordId] });
+  if (!posted) await discordBotPost(channel.id, brief, { users: [input.discordId] });
   void resetTicketMenu(token);
   return { ticketId, channelId: channel.id, number };
 }

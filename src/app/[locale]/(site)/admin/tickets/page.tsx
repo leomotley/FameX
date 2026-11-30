@@ -9,7 +9,9 @@ import { SortHead } from "@/components/admin/sort-head";
 import { StatusPill } from "@/components/admin/status-pill";
 import { listHref, listState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
+import { RoleChip } from "@/components/role-chip";
 import { formatShortDateTime } from "@/lib/format";
+import { accountRole, supportPriority } from "@/lib/loyalty-levels";
 import { ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
@@ -76,14 +78,23 @@ export default async function AdminTicketsPage({
   };
   const listStateValue = { ...state, sort, tab, filter: "" };
   const path = "/admin/tickets";
+  const priorityQueue = tab === "open";
   const [tickets, total, counts, t] = await Promise.all([
-    prisma.ticket.findMany({
-      where,
-      orderBy: orderByFor(sort, state.dir),
-      skip: (state.page - 1) * state.size,
-      take: state.size,
-      include: { user: true, _count: { select: { messages: true } } },
-    }),
+    (async () => {
+      const include = { user: true, _count: { select: { messages: true } } } as const;
+      if (!priorityQueue) {
+        return prisma.ticket.findMany({
+          where,
+          orderBy: orderByFor(sort, state.dir),
+          skip: (state.page - 1) * state.size,
+          take: state.size,
+          include,
+        });
+      }
+      const rows = await prisma.ticket.findMany({ where, include });
+      rows.sort((left, right) => supportPriority(right.user) - supportPriority(left.user) || left.createdAt.getTime() - right.createdAt.getTime());
+      return rows.slice((state.page - 1) * state.size, state.page * state.size);
+    })(),
     prisma.ticket.count({ where }),
     Promise.all([
       prisma.ticket.count(),
@@ -112,6 +123,7 @@ export default async function AdminTicketsPage({
             <tr>
               <SortHead label="Subject" column="subject" state={listStateValue} path={path} />
               <SortHead label="Customer" column="customer" state={listStateValue} path={path} />
+              <th className="px-3 py-3 font-medium">Role</th>
               <SortHead label="Status" column="status" state={listStateValue} path={path} />
               <SortHead label="Messages" column="messages" state={listStateValue} path={path} />
               <SortHead label="Updated" column="updatedAt" state={listStateValue} path={path} />
@@ -133,6 +145,9 @@ export default async function AdminTicketsPage({
                     <img src={ticket.user.image || avatarFor(ticket.user.id)} alt="" className="size-8 rounded-full" />
                     <span className="min-w-0 max-w-[12rem] truncate">{ticket.user.email}</span>
                   </Link>
+                </td>
+                <td className="px-3 py-3">
+                  <RoleChip role={accountRole(ticket.user)} />
                 </td>
                 <td className="px-3 py-3">
                   <StatusPill tone={ticketTone(ticket.status)}>{ticketLabel(ticket.status, t)}</StatusPill>

@@ -460,8 +460,8 @@ function confirmPayload(id: string, service: NonNullable<Awaited<ReturnType<type
 
 async function component(interaction: Interaction, actor: DiscordUser) {
   const customId = interaction.data?.custom_id ?? "";
-  if (customId === "fx-ticket-open") return openTicketTopic(interaction, actor, interaction.data?.values?.[0] || "other");
-  if (customId.startsWith("fx-ticket:")) return openTicketTopic(interaction, actor, customId.slice("fx-ticket:".length));
+  if (customId === "fx-ticket-open") return ticketModal(interaction.data?.values?.[0] || "other");
+  if (customId.startsWith("fx-ticket:")) return ticketModal(customId.slice("fx-ticket:".length));
   if (customId === "fx-close" || customId === "fx-reopen") return finishTicketButton(interaction, actor, customId);
   const [kind, id] = customId.split(":");
   const pending = id ? await prisma.discordOrder.findUnique({ where: { id } }) : null;
@@ -588,8 +588,8 @@ function ticketModal(kind: string) {
       custom_id: `fx-ticket:${kind}`,
       title: `${label} ticket`.slice(0, 45),
       components: [
-        { type: 1, components: [{ type: 4, custom_id: "subject", label: "Subject", style: 1, required: true, max_length: 120, placeholder: label }] },
-        { type: 1, components: [{ type: 4, custom_id: "message", label: "What do you need?", style: 2, required: true, max_length: 1000 }] },
+        { type: 1, components: [{ type: 4, custom_id: "subject", label: "Topic", style: 1, required: true, max_length: 100, value: label }] },
+        { type: 1, components: [{ type: 4, custom_id: "message", label: "Message", style: 2, required: true, max_length: 1000, placeholder: "What do you need help with?" }] },
       ],
     },
   };

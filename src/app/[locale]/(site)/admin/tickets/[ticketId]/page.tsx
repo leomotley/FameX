@@ -3,12 +3,14 @@ import { ChevronLeft, RotateCcw } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { StatusPill } from "@/components/admin/status-pill";
+import { RoleChip } from "@/components/role-chip";
 import { ReplyForm } from "@/components/ticket-form";
 import { closeTicketAction, reopenTicketAction } from "@/lib/actions/support";
 import { avatarFor, ensureAvatar } from "@/lib/avatars";
 import { formatShortDateTime } from "@/lib/format";
 import { discordTicketUrl, ticketNumberLabel } from "@/lib/ticket-number";
 import { prisma } from "@/lib/db";
+import { accountRole } from "@/lib/loyalty-levels";
 import { isStaff } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 
@@ -31,7 +33,7 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
 
   const authors = await prisma.user.findMany({
     where: { id: { in: [...new Set(ticket.messages.map((message) => message.authorId))] } },
-    select: { id: true, name: true, image: true, role: true },
+    select: { id: true, name: true, image: true, role: true, loyaltyPence: true, discordRoles: true, discordBoosting: true },
   });
   const pictures = new Map(await Promise.all(authors.map(async (author) => [author.id, await ensureAvatar(author.id, author.image)] as const)));
   const authorMap = new Map(authors.map((author) => [author.id, author]));
@@ -79,7 +81,8 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
             {ticket.messages.map((message) => {
               const staff = message.authorId !== ticket.userId;
               const author = authorMap.get(message.authorId);
-              const who = staff ? "Admin" : "Customer";
+              const speaker = author ?? (staff ? null : ticket.user);
+              const role = speaker ? accountRole(speaker) : null;
               const picture = pictures.get(message.authorId) || avatarFor(message.authorId);
               const name = author?.name || (staff ? "FameX" : ticket.user.name || ticket.user.email);
               return (
@@ -89,7 +92,7 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-medium">{name}</p>
-                        <StatusPill tone={staff ? "accent" : "neutral"}>{who}</StatusPill>
+                        {role ? <RoleChip role={role} /> : null}
                         <p className="text-sm text-ink-muted">{formatShortDateTime(message.createdAt)}</p>
                       </div>
                       <p className="plain-text mt-3">{message.body}</p>
@@ -122,6 +125,7 @@ export default async function AdminTicketPage({ params }: { params: Promise<{ ti
               <img src={customerAvatar} alt="" className="size-12 rounded-full" />
               <div className="min-w-0">
                 <p className="truncate font-medium">{ticket.user.name || "Customer"}</p>
+                <p className="mt-1"><RoleChip role={accountRole(ticket.user)} /></p>
                 <p className="truncate text-sm text-ink-muted">{ticket.user.email}</p>
               </div>
             </div>

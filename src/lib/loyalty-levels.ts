@@ -169,6 +169,21 @@ export const ROLE_MARKS = [
   { name: "Member", match: "member", color: "#A3A3A0", colorLight: "#8A8A85", colorTextLight: "#6F6F6A", icon: "/loyalty/dark/01-member.svg", iconLight: "/loyalty/light/01-member.svg", rank: 0 },
 ] as const;
 
+export function accountRole(user: { role: string; loyaltyPence: number; discordRoles?: string; discordBoosting?: boolean }) {
+  return headlineRole({
+    siteRole: user.role,
+    discordRoles: user.discordRoles,
+    loyaltyName: levelFor(user.loyaltyPence).name,
+    boosting: Boolean(user.discordBoosting),
+  });
+}
+
+export function supportPriority(user: { role: string; loyaltyPence: number; discordRoles?: string; discordBoosting?: boolean }) {
+  const mark = accountRole(user);
+  if (mark.match === "untrustworthy") return -1;
+  return mark.rank;
+}
+
 export function headlineRole(input: { siteRole?: string; discordRoles?: string; loyaltyName?: string; boosting?: boolean }) {
   const names = new Set((input.discordRoles ?? "").toLowerCase().split(",").map((part) => part.trim()).filter(Boolean));
   if (input.siteRole === "owner") names.add("owner");
