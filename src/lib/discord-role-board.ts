@@ -50,7 +50,7 @@ function boardEmbed(roles: Map<string, string>) {
   return new EmbedBuilder()
     .setColor(0xc6ff3d)
     .setTitle("Six levels of status")
-    .setDescription("Your level is set by lifetime top-ups. It never goes down, and every level unlocks a better price. Orders and refunds do not change it.")
+    .setDescription("Your level is set by lifetime top-ups. It never goes down. Orders and refunds do not change it. This channel explains the roles. It is not a shop.")
     .addFields(
       LOYALTY_LEVELS.map((level, index) => ({
         name: `${index + 1} / 6 · ${level.name}`,
@@ -103,7 +103,9 @@ function rulesEmbed() {
     .setTitle("Server rules")
     .setDescription("Keep the server useful for everyone.")
     .addFields(
-      { name: "Not a marketplace", value: "Buying or selling in this server will result in a ban." },
+      { name: "Not a marketplace", value: "Do not buy, sell, trade, or advertise in this server. That includes accounts, invites, and engagement." },
+      { name: "Be decent", value: "No spam, no pile-ons, and no sharing someone else's account." },
+      { name: "Keep business off the chat", value: "Use a ticket for account help. Do not ask members to fulfil requests in chat, and do not post catalogues here." },
       {
         name: "Follow Discord's Terms of Service",
         value: "This server complies with the Discord Terms of Service.\nhttps://discord.com/terms",

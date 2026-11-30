@@ -7,6 +7,8 @@ import { DELAY_MINUTES, isExpiry, isHttpLink, linesOf, orderKind } from "./order
 import { getSettings } from "./settings";
 import { ProviderError, providerDropped, providerFunds, publicProviderMessage, smm } from "./smm";
 import { loyaltyFor } from "./loyalty";
+import { notifyUser } from "./discord-notify";
+import { formatPence } from "./format";
 import { unlistService } from "./services";
 
 const FINAL_STATUSES = new Set(["Completed", "Partial", "Canceled", "Cancelled", "Refunded", "Failed"]);
@@ -156,6 +158,8 @@ async function refund(orderId: string, userId: string, chargePence: number, prov
     });
   });
   queueDiscordRoles(userId);
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { number: true } });
+  if (order) notifyUser(userId, `Order ${order.number} did not go through`, `${formatPence(chargePence)} is back on your balance.`);
 }
 
 export async function placeOrder(input: OrderInput): Promise<OrderResult> {
@@ -259,6 +263,7 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
       });
       const fresh = await prisma.user.findUnique({ where: { id: user.id } });
       queueDiscordRoles(user.id);
+      notifyUser(user.id, `Order ${created.number} is in`, "FameX will message you here when it finishes.");
       return { ok: true, number: created.number, balancePence: fresh?.balancePence ?? 0 };
     }
     if (providerDropped(message)) await unlistService(service.id);
@@ -273,6 +278,7 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
 
   const fresh = await prisma.user.findUnique({ where: { id: user.id } });
   queueDiscordRoles(user.id);
+  notifyUser(user.id, `Order ${created.number} is in`, "FameX will message you here when it finishes.");
   return { ok: true, number: created.number, balancePence: fresh?.balancePence ?? 0 };
 }
 
@@ -314,6 +320,13 @@ export async function syncOrders(where: Prisma.OrderWhereInput) {
       ];
     }),
   );
+  for (const order of open) {
+    const row = record[order.providerOrderId ?? ""];
+    if (!row?.status || row.status === order.status) continue;
+    const title =
+      row.status === "Completed" ? `Order ${order.number} is complete` : row.status === "Partial" ? `Order ${order.number} finished partially` : ["Canceled", "Cancelled", "Refunded", "Failed"].includes(row.status) ? `Order ${order.number} is ${row.status.toLowerCase()}` : "";
+    if (title) notifyUser(order.userId, title, "Open your orders on FameX for the latest detail.");
+  }
 }
 
 async function submitQueuedOrders() {

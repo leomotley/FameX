@@ -6,12 +6,13 @@ import { redirect } from "next/navigation";
 import { createPaypalCheckout } from "../paypal";
 import { audit } from "../audit";
 import { prisma } from "../db";
-import { parsePoundsToPence } from "../format";
+import { parsePoundsToPence, formatPence } from "../format";
 import { depositFeePence } from "../money";
 import { getSettings } from "../settings";
 import { isStaff } from "../roles";
 import { requireStaff, requireUser } from "../session";
 import { loyaltyFor } from "../loyalty";
+import { notifyUser } from "../discord-notify";
 import { syncDiscordRolesForUser } from "../discord-roles";
 
 export type FundState = { error?: string; notice?: string };
@@ -116,6 +117,10 @@ export async function settleTopUp(id: string) {
   if (userId) {
     await loyaltyFor(userId).catch(() => undefined);
     await syncDiscordRolesForUser(userId).catch(() => undefined);
+    const topUp = await prisma.topUp.findUnique({ where: { id }, select: { amountPence: true, userId: true } });
+    if (topUp) notifyUser(topUp.userId, "Top-up approved", `${formatPence(topUp.amountPence)} is on your balance.`);
+    const referral = await prisma.ledgerEntry.findFirst({ where: { refType: "topup", refId: id, reason: "referral" }, select: { userId: true, amountPence: true } });
+    if (referral) notifyUser(referral.userId, "Referral paid", `${formatPence(referral.amountPence)} from an approved top-up is on your balance.`);
   }
   revalidatePath("/funds");
   revalidatePath("/admin/payments");

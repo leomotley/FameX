@@ -1,7 +1,9 @@
 import "server-only";
 import { prisma } from "./db";
 import { londonDay } from "./rewards";
-import { benefitLevel, hasDiscordRole, loyaltySnapshot, staffBenefitTitle, type LoyaltySnapshot } from "./loyalty-levels";
+import { benefitLevel, hasDiscordRole, levelFor, levelIndex, loyaltySnapshot, staffBenefitTitle, type LoyaltySnapshot } from "./loyalty-levels";
+import { notifyUser } from "./discord-notify";
+import { formatPence } from "./format";
 
 function shiftMonth(month: string, delta: number) {
   const [year, mon] = month.split("-").map(Number);
@@ -25,7 +27,7 @@ async function grantMonthlyBonus(userId: string, pence: number, grantedMonth: st
       })
     : null;
   const credit = level.monthlyBps ? Math.round(((topped?._sum.amountPence ?? 0) * level.monthlyBps) / 10_000) : 0;
-  await prisma.$transaction(async (tx) => {
+  const paid = await prisma.$transaction(async (tx) => {
     const claimed = await tx.user.updateMany({
       where: { id: userId, loyaltyBonusMonth: { not: current } },
       data: { loyaltyBonusMonth: current, ...(credit > 0 ? { balancePence: { increment: credit } } : {}) },
@@ -34,8 +36,11 @@ async function grantMonthlyBonus(userId: string, pence: number, grantedMonth: st
       await tx.ledgerEntry.create({
         data: { userId, amountPence: credit, reason: "reward", note: `${level.name} monthly bonus` },
       });
+      return credit;
     }
+    return 0;
   });
+  if (paid > 0) notifyUser(userId, `${level.name} monthly bonus`, `${formatPence(paid)} is on your balance.`);
 }
 
 export async function loyaltyFor(userId: string): Promise<LoyaltySnapshot> {
@@ -44,10 +49,15 @@ export async function loyaltyFor(userId: string): Promise<LoyaltySnapshot> {
     select: { loyaltyPence: true, loyaltySeen: true, loyaltyBonusMonth: true, discountBps: true, role: true, discordRoles: true, discordBoosting: true },
   });
   if (!user) return loyaltySnapshot(0, "");
+  const previous = levelFor(user.loyaltyPence);
   const sum = await prisma.topUp.aggregate({ where: { userId, status: "approved" }, _sum: { amountPence: true } });
   const pence = Math.max(user.loyaltyPence, sum._sum.amountPence ?? 0);
   if (pence > user.loyaltyPence) {
     await prisma.user.updateMany({ where: { id: userId, loyaltyPence: { lt: pence } }, data: { loyaltyPence: pence } });
+    const next = levelFor(pence);
+    if (!hasDiscordRole(user.discordRoles, "untrustworthy") && levelIndex(next.id) > levelIndex(previous.id) && next.id !== "member") {
+      notifyUser(userId, `You reached ${next.name}`, next.perks[0] ? `${next.perks[0]}. The rest of this level is on your FameX account.` : "Your new benefits are on your FameX account.");
+    }
   }
   const blocked = hasDiscordRole(user.discordRoles, "untrustworthy");
   const title = blocked ? null : staffBenefitTitle(user.role, user.discordRoles);

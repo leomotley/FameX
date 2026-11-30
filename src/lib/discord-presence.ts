@@ -2,6 +2,7 @@ import "server-only";
 import { ActivityType, Client, Events, GatewayIntentBits } from "discord.js";
 import { discordConfig, registerDiscordCommands } from "./discord";
 import { publishLoyaltyBoard, publishServerRules } from "./discord-role-board";
+import { publishDiscordHome } from "./discord-home";
 import { FAMEX_GUILD_ID, syncDiscordBooster, syncDiscordRoles } from "./discord-roles";
 import { closeTicketChannel, importOpenTicketChannels, importTicketChannel, recordTicketChannelMessage } from "./discord-tickets";
 
@@ -27,11 +28,13 @@ function watchGuild(client: Client) {
   void syncDiscordRoles(client).catch((error: Error) => console.error("Discord role sync failed:", error.message));
   void publishLoyaltyBoard(client).catch((error: Error) => console.error("Discord level board failed:", error.message));
   void publishServerRules(client).catch((error: Error) => console.error("Discord rules failed:", error.message));
+  void publishDiscordHome(client).catch((error: Error) => console.error("Discord home failed:", error.message));
   void importOpenTicketChannels(client).catch((error: Error) => console.error("Discord ticket import failed:", error.message));
   const timer = setInterval(() => {
     void syncDiscordRoles(client).catch((error: Error) => console.error("Discord role sync failed:", error.message));
     void publishLoyaltyBoard(client).catch((error: Error) => console.error("Discord level board failed:", error.message));
     void publishServerRules(client).catch((error: Error) => console.error("Discord rules failed:", error.message));
+    void publishDiscordHome(client).catch((error: Error) => console.error("Discord home failed:", error.message));
   }, 15 * 60 * 1000);
   timer.unref?.();
   globalThis.__famexDiscordTimer = timer;

@@ -16,6 +16,7 @@ import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
 import { prisma } from "./db";
 import { loyaltyFor } from "./loyalty";
+import { closeDiscordTicket, openDiscordTicket, reopenDiscordTicket } from "./discord-tickets";
 
 const EPHEMERAL = 1 << 6;
 
@@ -26,6 +27,8 @@ type Interaction = {
   id: string;
   application_id: string;
   token: string;
+  guild_id?: string;
+  channel_id?: string;
   data?: {
     name?: string;
     custom_id?: string;
@@ -34,7 +37,7 @@ type Interaction = {
     components?: { components?: { custom_id?: string; value?: string }[] }[];
   };
   user?: DiscordUser;
-  member?: { user?: DiscordUser };
+  member?: { user?: DiscordUser; roles?: string[] };
 };
 
 export async function discordConfig() {
@@ -170,7 +173,7 @@ export async function handleDiscordInteraction(interaction: Interaction, origin:
   if (name === "order") return startOrder(interaction, actor, origin);
   if (name === "orders") return orders(actor, origin);
   if (name === "daily") return daily(actor, origin);
-  if (name === "ticket") return openTicket(actor, String(option(interaction, "subject") ?? ""), String(option(interaction, "message") ?? ""), origin);
+  if (name === "ticket") return startTicket(interaction, actor, String(option(interaction, "subject") ?? ""), String(option(interaction, "message") ?? ""), origin);
   if (name === "tickets") return listTickets(actor, origin);
   if (name === "admin") return adminCommand(interaction, actor, origin);
   return message("FameX does not recognise that command.");
@@ -411,6 +414,7 @@ async function startOrder(interaction: Interaction, actor: DiscordUser, origin: 
 
 async function modalSubmit(interaction: Interaction, actor: DiscordUser) {
   const customId = interaction.data?.custom_id ?? "";
+  if (customId.startsWith("fx-ticket:")) return submitTicket(interaction, actor, customId.slice("fx-ticket:".length));
   if (!customId.startsWith("m:")) return message("FameX could not read that form.");
   const user = await linkedUser(actor.id);
   if (!user || user.banned || user.disabled) return message("This FameX account cannot place orders.");
@@ -468,6 +472,8 @@ function confirmPayload(id: string, service: NonNullable<Awaited<ReturnType<type
 
 async function component(interaction: Interaction, actor: DiscordUser) {
   const customId = interaction.data?.custom_id ?? "";
+  if (customId.startsWith("fx-ticket:")) return ticketModal(customId.slice("fx-ticket:".length));
+  if (customId === "fx-close" || customId === "fx-reopen") return finishTicketButton(interaction, actor, customId);
   const [kind, id] = customId.split(":");
   const pending = id ? await prisma.discordOrder.findUnique({ where: { id } }) : null;
   const user = await linkedUser(actor.id);
@@ -578,24 +584,87 @@ async function loadService(id: string, discountBps: number) {
   };
 }
 
-async function openTicket(actor: DiscordUser, subjectRaw: string, bodyRaw: string, origin: string) {
-  const user = await linkedUser(actor.id);
-  if (!user) return connectPrompt(origin);
-  if (user.banned) return message("This FameX account is closed.");
-  const subject = subjectRaw.trim().slice(0, 120);
-  const body = bodyRaw.trim().slice(0, 2000);
-  if (subject.length < 3 || body.length < 2) return message("Add a subject and a message.");
-  if (!rateLimit(`ticket:${user.id}`, 5, 60 * 60_000).ok) return message("Too many tickets. Try again later.");
-  const ticket = await prisma.ticket.create({
+const TICKET_LABELS: Record<string, string> = {
+  order: "Order",
+  payment: "Payment",
+  account: "Account",
+  other: "Something else",
+};
+
+function ticketModal(kind: string) {
+  const label = TICKET_LABELS[kind] ?? "Support";
+  return {
+    type: 9,
     data: {
-      userId: user.id,
-      subject,
-      messages: { create: { authorId: user.id, body } },
+      custom_id: `fx-ticket:${kind}`,
+      title: `${label} ticket`.slice(0, 45),
+      components: [
+        { type: 1, components: [{ type: 4, custom_id: "subject", label: "Subject", style: 1, required: true, max_length: 120, placeholder: label }] },
+        { type: 1, components: [{ type: 4, custom_id: "message", label: "What do you need?", style: 2, required: true, max_length: 1000 }] },
+      ],
     },
+  };
+}
+
+function ticketFields(interaction: Interaction) {
+  const fields = new Map<string, string>();
+  for (const row of interaction.data?.components ?? []) {
+    for (const field of row.components ?? []) {
+      if (field.custom_id) fields.set(field.custom_id, field.value ?? "");
+    }
+  }
+  return fields;
+}
+
+async function submitTicket(interaction: Interaction, actor: DiscordUser, kind: string) {
+  const user = await linkedUser(actor.id);
+  if (!user) return connectPrompt("https://famex.media", "Connect Discord from your FameX account, then open the ticket again.");
+  if (user.banned) return message("This FameX account is closed.");
+  if (!rateLimit(`ticket:${user.id}`, 5, 60 * 60_000).ok) return message("Too many tickets. Try again later.");
+  const fields = ticketFields(interaction);
+  const label = TICKET_LABELS[kind] ?? "Support";
+  const subject = fields.get("subject")?.trim() || label;
+  const body = fields.get("message")?.trim() ?? "";
+  after(async () => {
+    const opened = await openDiscordTicket({ userId: user.id, discordId: actor.id, username: actor.username, subject: `${label}: ${subject}`.slice(0, 120), body });
+    const content = "error" in opened ? opened.error : opened.channelId ? `Ticket opened: <#${opened.channelId}>` : "Ticket opened on your FameX account. The private channel could not be created, so reply from the website.";
+    await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    }).catch(() => undefined);
   });
   revalidatePath("/support");
   revalidatePath("/admin/tickets");
-  return embedMessage("Ticket opened", `${subject}\n\nWe will reply in your FameX account. Ticket ${ticket.id}.`);
+  return { type: 5, data: { flags: EPHEMERAL } };
+}
+
+async function finishTicketButton(interaction: Interaction, actor: DiscordUser, customId: string) {
+  const channelId = interaction.channel_id ?? "";
+  if (!channelId) return message("Open this from the ticket channel.");
+  const roles = interaction.member?.roles ?? [];
+  const error = customId === "fx-close" ? await closeDiscordTicket(channelId, actor.id, roles) : await reopenDiscordTicket(channelId, roles);
+  revalidatePath("/admin/tickets");
+  return message(error || (customId === "fx-close" ? "Ticket closed." : "Ticket reopened."));
+}
+
+async function startTicket(interaction: Interaction, actor: DiscordUser, subjectRaw: string, bodyRaw: string, origin: string) {
+  const user = await linkedUser(actor.id);
+  if (!user) return connectPrompt(origin);
+  if (user.banned) return message("This FameX account is closed.");
+  if (!rateLimit(`ticket:${user.id}`, 5, 60 * 60_000).ok) return message("Too many tickets. Try again later.");
+  after(async () => {
+    const opened = await openDiscordTicket({ userId: user.id, discordId: actor.id, username: actor.username, subject: subjectRaw, body: bodyRaw });
+    const content = "error" in opened ? opened.error : opened.channelId ? `Ticket opened: <#${opened.channelId}>` : "Ticket opened on your FameX account. The private channel could not be created, so reply from the website.";
+    await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    }).catch(() => undefined);
+  });
+  revalidatePath("/support");
+  revalidatePath("/admin/tickets");
+  return { type: 5, data: { flags: EPHEMERAL } };
 }
 
 async function listTickets(actor: DiscordUser, origin: string) {
