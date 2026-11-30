@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { GripVertical, MoreHorizontal, Plus, X } from "lucide-react";
 import { MethodForm } from "@/components/admin/method-form";
 import { reorderPaymentMethodsAction, setPaymentMethodEnabledAction } from "@/lib/actions/admin";
@@ -54,16 +54,15 @@ export function MethodsBoard({
 }) {
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [rows, setRows] = useState(methods);
+  const [baseline, setBaseline] = useState(methods);
   const [dragging, setDragging] = useState<string | null>(null);
   const [, startReorder] = useTransition();
   const dragId = useRef<string | null>(null);
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
-  const current = useMemo(() => rows.find((method) => method.id === editing) ?? null, [editing, rows]);
-
-  useEffect(() => {
+  if (baseline !== methods) {
+    setBaseline(methods);
     setRows(methods);
-  }, [methods]);
+  }
+  const current = useMemo(() => rows.find((method) => method.id === editing) ?? null, [editing, rows]);
 
   function dropOn(overId: string) {
     const fromId = dragId.current;
@@ -75,7 +74,6 @@ export function MethodsBoard({
       const next = currentRows.slice();
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item);
-      rowsRef.current = next;
       return next;
     });
   }
@@ -85,11 +83,15 @@ export function MethodsBoard({
     dragId.current = null;
     setDragging(null);
     if (!fromId) return;
-    const nextIds = rowsRef.current.map((row) => row.id);
-    const unchanged = nextIds.length === methods.length && nextIds.every((id, index) => id === methods[index]?.id);
-    if (unchanged) return;
-    startReorder(() => {
-      void reorderPaymentMethodsAction(nextIds);
+    setRows((currentRows) => {
+      const nextIds = currentRows.map((row) => row.id);
+      const unchanged = nextIds.length === methods.length && nextIds.every((id, index) => id === methods[index]?.id);
+      if (!unchanged) {
+        startReorder(() => {
+          void reorderPaymentMethodsAction(nextIds);
+        });
+      }
+      return currentRows;
     });
   }
 
