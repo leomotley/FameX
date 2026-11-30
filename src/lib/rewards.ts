@@ -82,7 +82,7 @@ export async function rewardState(userId: string) {
   const roles = account?.discordRoles ?? "";
   const blocked = hasDiscordRole(roles, "untrustworthy");
   const staff = !blocked && Boolean(staffBenefitTitle(account?.role ?? "customer", roles));
-  const helper = !blocked && hasDiscordRole(roles, "helper");
+  const helper = !blocked && (account?.role === "helper" || hasDiscordRole(roles, "helper"));
   const boost = !blocked && (Boolean(account?.discordBoosting) || hasDiscordRole(roles, "server booster"));
   const today = claims.find((claim) => claim.day === day);
   const previous = claims.find((claim) => claim.day !== day);
@@ -160,7 +160,7 @@ export async function claimReward(userId: string) {
       const roles = account?.discordRoles ?? "";
       const blocked = hasDiscordRole(roles, "untrustworthy");
       const staff = !blocked && Boolean(staffBenefitTitle(account?.role ?? "customer", roles));
-      const helper = !blocked && hasDiscordRole(roles, "helper");
+      const helper = !blocked && (account?.role === "helper" || hasDiscordRole(roles, "helper"));
       const boost = !blocked && (Boolean(account?.discordBoosting) || hasDiscordRole(roles, "server booster"));
       if (claims.some((claim) => claim.day === day)) {
         const today = claims.find((claim) => claim.day === day);

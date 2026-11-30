@@ -34,7 +34,7 @@ const sortOptions = [
   { value: "loyaltyPence", dir: "asc" as const, label: "Topped up, low to high" },
 ];
 
-const people: Prisma.UserWhereInput = { role: { in: ["customer", "admin", "owner"] } };
+const people: Prisma.UserWhereInput = { role: { in: ["customer", "helper", "reseller", "admin", "owner"] } };
 
 function tabWhere(tab: string): Prisma.UserWhereInput {
   if (tab === "unverified") return { ...people, emailVerified: false };

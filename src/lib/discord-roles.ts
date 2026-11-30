@@ -9,6 +9,7 @@ import { loyaltyPenceForUsers } from "./loyalty";
 export const FAMEX_GUILD_ID = "1191795741342048357";
 
 const STAFF_ROLES = ["admin", "owner"] as const;
+const ASSIGNED_ROLES = ["helper", "reseller"] as const;
 
 function wantedRoleIds(roles: Map<string, string>, pence: number, boosting: boolean, siteRole: string, banned: boolean, managedBoosterId: string) {
   const wanted = new Set<string>();
@@ -21,6 +22,8 @@ function wantedRoleIds(roles: Map<string, string>, pence: number, boosting: bool
   if (booster && booster !== managedBoosterId && boosting) wanted.add(booster);
   if (!banned && (siteRole === "admin" || siteRole === "owner")) add("admin");
   if (!banned && siteRole === "owner") add("owner");
+  if (!banned && siteRole === "helper") add("helper");
+  if (!banned && siteRole === "reseller") add("reseller");
   if (banned) add("untrustworthy");
   return wanted;
 }
@@ -34,7 +37,7 @@ function namedRoles(guild: Guild) {
 }
 
 function managedRoleIds(roles: Map<string, string>, managedBoosterId: string) {
-  return [...LOYALTY_LEVELS.map((level) => level.discordName), "server booster", "untrustworthy", ...STAFF_ROLES]
+  return [...LOYALTY_LEVELS.map((level) => level.discordName), "server booster", "untrustworthy", ...STAFF_ROLES, ...ASSIGNED_ROLES]
     .map((name) => roles.get(name))
     .filter((id): id is string => Boolean(id && id !== managedBoosterId));
 }

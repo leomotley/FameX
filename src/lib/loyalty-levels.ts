@@ -188,6 +188,8 @@ export function headlineRole(input: { siteRole?: string; discordRoles?: string; 
   const names = new Set((input.discordRoles ?? "").toLowerCase().split(",").map((part) => part.trim()).filter(Boolean));
   if (input.siteRole === "owner") names.add("owner");
   if (input.siteRole === "admin") names.add("admin");
+  if (input.siteRole === "helper") names.add("helper");
+  if (input.siteRole === "reseller") names.add("reseller");
   if (input.boosting) names.add("server booster");
   if (input.loyaltyName) names.add(input.loyaltyName.toLowerCase());
   let best: (typeof ROLE_MARKS)[number] = ROLE_MARKS[ROLE_MARKS.length - 1];

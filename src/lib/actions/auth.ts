@@ -1,7 +1,9 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { hashPassword } from "better-auth/crypto";
 import { randomAvatar } from "../avatars";
 import { audit } from "../audit";
 import { auth } from "../auth";
@@ -12,6 +14,34 @@ import { isStaff } from "../roles";
 import { getSettings } from "../settings";
 
 export type AuthState = { error?: string; twoFactor?: boolean };
+
+async function credentialState(userId: string) {
+  const account = await prisma.account.findFirst({
+    where: { userId, providerId: "credential" },
+    select: { id: true, password: true, accountId: true },
+  });
+  if (!account) return { kind: "missing" as const, account: null };
+  if (!account.password || account.password.startsWith("$argon2")) return { kind: "legacy" as const, account };
+  return { kind: "modern" as const, account };
+}
+
+async function attachPassword(userId: string, password: string) {
+  const hash = await hashPassword(password);
+  const current = await credentialState(userId);
+  if (current.account) {
+    await prisma.account.update({ where: { id: current.account.id }, data: { password: hash } });
+    return;
+  }
+  await prisma.account.create({
+    data: {
+      id: randomBytes(16).toString("hex"),
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: hash,
+    },
+  });
+}
 
 function redirectError(error: unknown) {
   return typeof error === "object" && error !== null && "digest" in error && String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT");
@@ -62,7 +92,13 @@ export async function signInAction(_state: AuthState, formData: FormData): Promi
     redirect(isStaff(user.role) ? "/admin" : "/dashboard");
   } catch (error) {
     if (redirectError(error)) throw error;
-    return code ? { twoFactor: true, error: "credentials" } : { error: "credentials" };
+    if (code) return { twoFactor: true, error: "credentials" };
+    const user = await prisma.user.findFirst({ where: { OR: [{ email }, { emailKey: emailKey(email) }] }, select: { id: true, banned: true } });
+    if (user && !user.banned) {
+      const credential = await credentialState(user.id);
+      if (credential.kind === "legacy" || credential.kind === "missing") return { error: "legacy" };
+    }
+    return { error: "credentials" };
   }
 }
 
@@ -88,7 +124,22 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
   if (email.endsWith("@gmail.com") && (rawLocal.match(/\./g) || []).length >= 3) return { error: "invalid" };
   const key = emailKey(email);
   const existing = await prisma.user.findFirst({ where: { OR: [{ email }, { emailKey: key }] } });
-  if (existing) return { error: "taken" };
+  if (existing) {
+    if (existing.banned || existing.disabled) return { error: "invalid" };
+    const credential = await credentialState(existing.id);
+    if (credential.kind !== "legacy" && credential.kind !== "missing") return { error: "taken" };
+    try {
+      await attachPassword(existing.id, password);
+      if (!existing.emailKey) await prisma.user.update({ where: { id: existing.id }, data: { emailKey: key } });
+      await auth.api.signInEmail({ body: { email: existing.email, password }, headers: headerStore });
+      const jar = await cookies();
+      jar.set("fx_discord_prompt", "1", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
+      redirect("/dashboard");
+    } catch (error) {
+      if (redirectError(error)) throw error;
+      return { error: "invalid" };
+    }
+  }
   if (ip && ip !== "local") {
     const sinceHour = new Date(Date.now() - 60 * 60_000);
     const sinceDay = new Date(Date.now() - 24 * 60 * 60_000);

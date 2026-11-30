@@ -227,7 +227,7 @@ export async function setUserAccessAction(formData: FormData) {
   if (ids.length === 0) return;
   const targets = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true } });
   const allowed = targets
-    .filter((target) => target.role === "customer" || (owner.role === "owner" && target.role === "admin"))
+    .filter((target) => target.role === "customer" || target.role === "helper" || target.role === "reseller" || (owner.role === "owner" && target.role === "admin"))
     .map((target) => target.id);
   if (allowed.length === 0) return;
   await prisma.user.updateMany({ where: { id: { in: allowed } }, data: { [field]: value } });
@@ -241,13 +241,16 @@ export async function setUserAccessAction(formData: FormData) {
 }
 
 export async function setUserRoleAction(_state: { error?: string } | null, formData: FormData): Promise<{ error?: string }> {
-  const owner = await requireOwner();
+  const staff = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
   const role = String(formData.get("role") ?? "");
-  if ((role !== "admin" && role !== "customer") || !userId || userId === owner.id) return { error: "That change was not applied." };
+  const allowed = staff.role === "owner" ? ["customer", "helper", "reseller", "admin"] : ["customer", "helper", "reseller"];
+  if (!allowed.includes(role) || !userId || userId === staff.id) return { error: "That change was not applied." };
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, twoFactorEnabled: true } });
   if (!target || target.role === "owner") return { error: "That change was not applied." };
+  if (target.role === "admin" && staff.role !== "owner") return { error: "Only the owner can change an admin." };
   if (role === "admin") {
+    if (staff.role !== "owner") return { error: "Only the owner can make someone an admin." };
     if (!target.twoFactorEnabled) return { error: "Turn on two-factor authentication on their account first." };
     const code = String(formData.get("code") ?? "").replace(/\s/g, "");
     if (!/^\d{6,8}$/.test(code)) return { error: "Enter your authenticator code." };
@@ -260,7 +263,7 @@ export async function setUserRoleAction(_state: { error?: string } | null, formD
   await prisma.user.update({ where: { id: userId }, data: { role } });
   const { syncDiscordRolesForUser } = await import("../discord-roles");
   await syncDiscordRolesForUser(userId).catch(() => undefined);
-  await audit(owner.id, role === "admin" ? "user.admin" : "user.customer", userId);
+  await audit(staff.id, `user.role.${role}`, userId);
   revalidatePath("/admin/customers");
   revalidatePath(`/admin/customers/${userId}`);
   return {};
@@ -282,7 +285,7 @@ export async function updateCustomerAction(formData: FormData) {
   const discount = parsePercentToBps(String(formData.get("discount") ?? "0"), 90);
   if (discount == null || !userId || userId === owner.id) return;
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (!target || target.role === "owner" || (owner.role !== "owner" && target.role !== "customer")) return;
+  if (!target || target.role === "owner" || (owner.role !== "owner" && target.role !== "customer" && target.role !== "helper" && target.role !== "reseller")) return;
   const banned = formData.has("banned") ? formData.get("banned") === "on" : undefined;
   await prisma.user.update({ where: { id: userId }, data: { discountBps: discount, ...(banned === undefined ? {} : { banned }) } });
   if (banned !== undefined) {

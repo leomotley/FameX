@@ -9,7 +9,8 @@ import { BalanceAdjust } from "@/components/admin/balance-adjust";
 import { DiscordRoleList } from "@/components/discord-role-list";
 import { LoyaltyCard } from "@/components/loyalty";
 import { syncDiscordRolesForUser } from "@/lib/discord-roles";
-import { ConfirmRoleButton, ConfirmSuspendButton } from "@/components/admin/confirm-access";
+import { ConfirmSuspendButton } from "@/components/admin/confirm-access";
+import { RoleAssign } from "@/components/admin/role-assign";
 import { CopyValue } from "@/components/admin/copy-value";
 import { FilterTabs } from "@/components/admin/filter-tabs";
 import { RefundButton } from "@/components/admin/refund-button";
@@ -114,8 +115,8 @@ export default async function CustomerPage({
   ]);
   if (!user) notFound();
   const viewer = await getRealUser();
-  const canManage = viewer?.role === "owner" && viewer.id !== user.id && user.role !== "owner";
-  const canRestrict = user.role === "customer" || (viewer?.role === "owner" && user.role === "admin");
+  const canAssignRole = Boolean(viewer) && viewer!.id !== user.id && user.role !== "owner" && (viewer!.role === "owner" || user.role !== "admin");
+  const canRestrict = user.role === "customer" || user.role === "helper" || user.role === "reseller" || (viewer?.role === "owner" && user.role === "admin");
   const signupPlace = await placeFromIp(user.signupIp || "");
   const twoFactorOn = Boolean(user.twoFactorEnabled);
   const twoFactorLocked = twoFactorRows.some((row) => row.lockedUntil && row.lockedUntil > new Date());
@@ -152,7 +153,9 @@ export default async function CustomerPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <BalanceAdjust userId={user.id} balancePence={user.balancePence} userName={user.name} userEmail={user.email} userImage={avatar} />
-          {canManage ? <ConfirmRoleButton userId={user.id} name={user.name} admin={user.role === "admin"} hasTwoFactor={twoFactorOn} /> : null}
+          {canAssignRole ? (
+            <RoleAssign userId={user.id} name={user.name} role={user.role} hasTwoFactor={twoFactorOn} canMakeAdmin={viewer?.role === "owner"} />
+          ) : null}
           {canRestrict ? <ConfirmSuspendButton userId={user.id} banned={user.banned} /> : null}
           {canRestrict ? (
             <form action={setUserAccessAction}>
@@ -164,7 +167,7 @@ export default async function CustomerPage({
               </IconButton>
             </form>
           ) : null}
-          {user.role === "customer" ? (
+          {user.role === "customer" || user.role === "helper" || user.role === "reseller" ? (
             <ImpersonateDialog userId={user.id} name={user.name} label="View as user" confirm="View account" cancel="Cancel" returnTo={back} />
           ) : null}
         </div>

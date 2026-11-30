@@ -61,7 +61,7 @@ export async function loyaltyFor(userId: string): Promise<LoyaltySnapshot> {
   }
   const blocked = hasDiscordRole(user.discordRoles, "untrustworthy");
   const title = blocked ? null : staffBenefitTitle(user.role, user.discordRoles);
-  const helper = !blocked && hasDiscordRole(user.discordRoles, "helper");
+  const helper = !blocked && (user.role === "helper" || hasDiscordRole(user.discordRoles, "helper"));
   const boost = !blocked && (user.discordBoosting || hasDiscordRole(user.discordRoles, "server booster"));
   await grantMonthlyBonus(userId, pence, user.loyaltyBonusMonth, Boolean(title));
   return loyaltySnapshot(pence, user.loyaltySeen, user.discountBps, title, boost, user.discordRoles, helper);

@@ -83,7 +83,17 @@ export function AuthForm({
           <TextInput name="code" inputMode="numeric" autoComplete="one-time-code" required invalid={invalid} aria-invalid={invalid} />
         </Field>
       ) : null}
-      {state.error ? <p className="text-sm text-danger">{errors[state.error] ?? errors.invalid}</p> : null}
+      {state.error === "legacy" ? (
+        <p className="text-sm text-danger">
+          This account is from the old FameX site. Open a ticket in{" "}
+          <a href="https://discord.gg/famex" className="underline underline-offset-2" target="_blank" rel="noreferrer">
+            Discord support
+          </a>{" "}
+          so we can help you back in. Or create an account again with the same email to set a new password.
+        </p>
+      ) : state.error ? (
+        <p className="text-sm text-danger">{errors[state.error] ?? errors.invalid}</p>
+      ) : null}
       <Submit label={state.twoFactor ? verifyLabel ?? submit : submit} />
     </form>
   );

@@ -151,7 +151,15 @@ export function CustomersTable({
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{user.name}</span>
                         <span className="block truncate text-xs text-ink-muted">
-                          {user.role === "admin" ? "Admin · " : user.role === "owner" ? "Owner · " : ""}
+                          {user.role === "admin"
+                            ? "Admin · "
+                            : user.role === "owner"
+                              ? "Owner · "
+                              : user.role === "helper"
+                                ? "Helper · "
+                                : user.role === "reseller"
+                                  ? "Reseller · "
+                                  : ""}
                           {user.email}
                         </span>
                       </span>
