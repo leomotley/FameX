@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { closeTicketAction } from "@/lib/actions/support";
@@ -8,7 +7,7 @@ import { formatDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
-export async function TicketThread({ ticketId, manage = false }: { ticketId: string; manage?: boolean }) {
+export async function TicketThread({ ticketId }: { ticketId: string }) {
   const user = await requireUser();
   const ticket = await prisma.ticket.findUnique({
     where: { id: ticketId },
@@ -26,13 +25,7 @@ export async function TicketThread({ ticketId, manage = false }: { ticketId: str
     <section className="max-w-3xl">
       <h1 className="h1">{ticket.subject}</h1>
       <p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-muted">
-        <span>{ticket.user.email}</span>
         <span>{status}</span>
-        {manage ? (
-          <Link href={`/admin/customers/${ticket.userId}`} className="text-ink underline">
-            Manage account
-          </Link>
-        ) : null}
       </p>
       <div className="mt-6 grid gap-3">
         {ticket.messages.map((message) => {
@@ -44,9 +37,9 @@ export async function TicketThread({ ticketId, manage = false }: { ticketId: str
           return (
             <article key={message.id} className="flex gap-3 rounded-[16px] border border-line bg-surface p-4">
               {picture ? (
-                <img src={picture} alt="" className="size-8 shrink-0 rounded-lg" />
+                <img src={picture} alt="" className="size-8 shrink-0 rounded-full" />
               ) : (
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-bg text-sm">{initial}</span>
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-bg text-sm">{initial}</span>
               )}
               <div className="min-w-0">
                 <p className="text-sm text-ink-muted">{who}</p>

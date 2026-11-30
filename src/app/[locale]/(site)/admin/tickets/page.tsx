@@ -1,75 +1,149 @@
-import { FolderOpen, X } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { ListToolbar } from "@/components/admin/list-toolbar";
-import { RowActions } from "@/components/admin/row-actions";
-import { PAGE_SIZE, listState } from "@/lib/admin-list";
-import { closeTicketAction, reopenTicketAction } from "@/lib/actions/support";
-import { formatDate } from "@/lib/format";
+import { FilterTabs } from "@/components/admin/filter-tabs";
+import { ListControls } from "@/components/admin/list-controls";
+import { AdminPagination } from "@/components/admin/pagination";
+import { PageHeader } from "@/components/admin/page-header";
+import { SortHead } from "@/components/admin/sort-head";
+import { StatusPill } from "@/components/admin/status-pill";
+import { listHref, listState } from "@/lib/admin-list";
+import { avatarFor } from "@/lib/avatars";
+import { formatShortDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 
-const sorts = [
-  { value: "updatedAt", label: "Updated" },
-  { value: "createdAt", label: "Opened" },
+const sortOptions = [
+  { value: "updatedAt", dir: "desc" as const, label: "Updated, newest" },
+  { value: "updatedAt", dir: "asc" as const, label: "Updated, oldest" },
+  { value: "createdAt", dir: "desc" as const, label: "Opened, newest" },
+  { value: "createdAt", dir: "asc" as const, label: "Opened, oldest" },
+  { value: "subject", dir: "asc" as const, label: "Subject, A to Z" },
+  { value: "subject", dir: "desc" as const, label: "Subject, Z to A" },
+  { value: "customer", dir: "asc" as const, label: "Customer, A to Z" },
+  { value: "customer", dir: "desc" as const, label: "Customer, Z to A" },
+  { value: "status", dir: "asc" as const, label: "Status, A to Z" },
+  { value: "messages", dir: "desc" as const, label: "Messages, high to low" },
+  { value: "messages", dir: "asc" as const, label: "Messages, low to high" },
 ];
+
+function orderByFor(sort: string, dir: "asc" | "desc"): Prisma.TicketOrderByWithRelationInput {
+  if (sort === "customer") return { user: { email: dir } };
+  if (sort === "messages") return { messages: { _count: dir } };
+  return { [sort]: dir };
+}
+
+function tabWhere(tab: string): Prisma.TicketWhereInput {
+  if (tab === "open" || tab === "answered" || tab === "closed") return { status: tab };
+  return {};
+}
+
+function ticketTone(status: string): "neutral" | "success" | "danger" | "warn" | "accent" {
+  if (status === "open") return "warn";
+  if (status === "answered") return "accent";
+  if (status === "closed") return "neutral";
+  return "neutral";
+}
+
+function ticketLabel(status: string, t: (key: string) => string) {
+  if (status === "answered") return t("answered");
+  if (status === "closed") return t("closed");
+  return t("open");
+}
 
 export default async function AdminTicketsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; filter?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; filter?: string; size?: string; tab?: string }>;
 }) {
-  const state = listState(await searchParams, "updatedAt");
-  const sort = sorts.some((item) => item.value === state.sort) ? state.sort : "updatedAt";
-  const status = ["open", "answered", "closed"].includes(state.filter) ? state.filter : "";
-  const where = {
-    ...(status ? { status } : {}),
+  const params = await searchParams;
+  const rawTab = params.tab ?? params.filter;
+  const state = listState({ ...params, tab: rawTab }, "updatedAt");
+  const sort = sortOptions.some((item) => item.value === state.sort) ? state.sort : "updatedAt";
+  const tab = ["", "open", "answered", "closed"].includes(state.tab) ? state.tab : "";
+  const where: Prisma.TicketWhereInput = {
+    ...tabWhere(tab),
     ...(state.q ? { OR: [{ subject: { contains: state.q } }, { user: { email: { contains: state.q } } }] } : {}),
   };
-  const [tickets, total, t] = await Promise.all([
+  const listStateValue = { ...state, sort, tab, filter: "" };
+  const path = "/admin/tickets";
+  const [tickets, total, counts, t] = await Promise.all([
     prisma.ticket.findMany({
       where,
-      orderBy: { [sort]: state.dir },
-      skip: (state.page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: { user: true },
+      orderBy: orderByFor(sort, state.dir),
+      skip: (state.page - 1) * state.size,
+      take: state.size,
+      include: { user: true, _count: { select: { messages: true } } },
     }),
     prisma.ticket.count({ where }),
+    Promise.all([
+      prisma.ticket.count(),
+      prisma.ticket.count({ where: tabWhere("open") }),
+      prisma.ticket.count({ where: tabWhere("answered") }),
+      prisma.ticket.count({ where: tabWhere("closed") }),
+    ]),
     getTranslations("support"),
   ]);
   return (
     <section>
-      <h1 className="h1">{t("title")}</h1>
-      <ListToolbar
-        path="/admin/tickets"
-        state={{ ...state, sort, filter: status }}
-        total={total}
-        sorts={sorts}
-        filters={[
-          { value: "", label: "All tickets" },
-          { value: "open", label: "Open" },
-          { value: "answered", label: "Answered" },
-          { value: "closed", label: "Closed" },
+      <PageHeader title={t("title")} count={counts[0]} />
+      <FilterTabs
+        current={tab}
+        items={[
+          { value: "", label: "All", count: counts[0], href: listHref(path, listStateValue, { tab: "", page: 1 }) },
+          { value: "open", label: "Open", count: counts[1], href: listHref(path, listStateValue, { tab: "open", page: 1 }) },
+          { value: "answered", label: "Answered", count: counts[2], href: listHref(path, listStateValue, { tab: "answered", page: 1 }) },
+          { value: "closed", label: "Closed", count: counts[3], href: listHref(path, listStateValue, { tab: "closed", page: 1 }) },
         ]}
-        searchLabel="Search"
       />
-      <div className="mt-4 grid gap-2">
-        {tickets.map((ticket) => (
-          <RowActions
-            key={ticket.id}
-            href={`/admin/tickets/${ticket.id}`}
-            label={`Actions for ${ticket.subject}`}
-            items={[
-              ...(ticket.status === "closed"
-                ? [{ label: "Reopen", icon: <FolderOpen size={16} strokeWidth={1.5} />, action: reopenTicketAction, fields: { ticketId: ticket.id } }]
-                : [{ label: "Close", icon: <X size={16} strokeWidth={1.5} />, action: closeTicketAction, fields: { ticketId: ticket.id } }]),
-            ]}
-          >
-            <p className="truncate">{ticket.subject}</p>
-            <p className="mt-1 text-sm text-ink-muted">
-              {ticket.user.email} · {formatDate(ticket.updatedAt)} · {ticket.status}
-            </p>
-          </RowActions>
-        ))}
+      <ListControls path={path} state={listStateValue} sortOptions={sortOptions} searchLabel="Search subject or customer" />
+      <div className="mt-4 overflow-x-auto rounded-[16px] border border-line">
+        <table className="w-full min-w-[56rem] text-left text-sm">
+          <thead className="border-b border-line bg-surface text-ink-muted">
+            <tr>
+              <SortHead label="Subject" column="subject" state={listStateValue} path={path} />
+              <SortHead label="Customer" column="customer" state={listStateValue} path={path} />
+              <SortHead label="Status" column="status" state={listStateValue} path={path} />
+              <SortHead label="Messages" column="messages" state={listStateValue} path={path} />
+              <SortHead label="Updated" column="updatedAt" state={listStateValue} path={path} />
+              <th className="px-3 py-3 font-medium text-right">
+                <span className="sr-only">Open</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {tickets.map((ticket) => (
+              <tr key={ticket.id} className="border-b border-line last:border-0 hover:bg-surface/70">
+                <td className="max-w-[18rem] truncate px-3 py-3">
+                  <Link href={`/admin/tickets/${ticket.id}`} className="text-ink">
+                    {ticket.subject}
+                  </Link>
+                </td>
+                <td className="px-3 py-3">
+                  <Link href={`/admin/customers/${ticket.userId}`} className="flex items-center gap-2 text-ink">
+                    <img src={ticket.user.image || avatarFor(ticket.user.id)} alt="" className="size-8 rounded-full" />
+                    <span className="min-w-0 max-w-[12rem] truncate">{ticket.user.email}</span>
+                  </Link>
+                </td>
+                <td className="px-3 py-3">
+                  <StatusPill tone={ticketTone(ticket.status)}>{ticketLabel(ticket.status, t)}</StatusPill>
+                </td>
+                <td className="px-3 py-3 tabular-nums">{ticket._count.messages}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-ink-muted">{formatShortDateTime(ticket.updatedAt)}</td>
+                <td className="px-3 py-3">
+                  <div className="flex justify-end">
+                    <Link href={`/admin/tickets/${ticket.id}`} className="fx-icon-btn" aria-label={`Open ${ticket.subject}`}>
+                      <ChevronRight size={16} strokeWidth={1.5} />
+                    </Link>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+      {tickets.length === 0 ? <p className="mt-4 text-ink-muted">No tickets yet.</p> : null}
+      <AdminPagination path={path} state={listStateValue} total={total} />
     </section>
   );
 }

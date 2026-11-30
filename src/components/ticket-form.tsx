@@ -27,7 +27,21 @@ export function TicketForm({ labels, error }: { labels: { subject: string; messa
   );
 }
 
-export function ReplyForm({ ticketId, label, error }: { ticketId: string; label: string; error: string }) {
+export function ReplyForm({
+  ticketId,
+  label,
+  error,
+  placeholder,
+  note,
+  manage = false,
+}: {
+  ticketId: string;
+  label: string;
+  error: string;
+  placeholder?: string;
+  note?: string;
+  manage?: boolean;
+}) {
   const [state, action] = useActionState(replyTicketAction, {} as TicketState);
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
@@ -40,9 +54,28 @@ export function ReplyForm({ ticketId, label, error }: { ticketId: string; label:
   return (
     <form ref={form} action={action} className="grid gap-4">
       <input type="hidden" name="ticketId" value={ticketId} />
-      <TextArea name="body" required aria-label={label} invalid={Boolean(state.error)} aria-invalid={Boolean(state.error)} />
+      <TextArea
+        name="body"
+        required
+        placeholder={placeholder}
+        aria-label={placeholder || label}
+        invalid={Boolean(state.error)}
+        aria-invalid={Boolean(state.error)}
+      />
+      {note ? <p className="text-sm text-ink-muted">{note}</p> : null}
       {state.error ? <p className="text-sm text-danger">{error}</p> : null}
-      <button className="fx-btn fx-btn-primary w-fit">{label}</button>
+      {manage ? (
+        <div className="flex flex-wrap gap-2">
+          <button className="fx-btn fx-btn-outline" name="andClose" value="1" type="submit">
+            Send and close
+          </button>
+          <button className="fx-btn fx-btn-primary" type="submit">
+            Send reply
+          </button>
+        </div>
+      ) : (
+        <button className="fx-btn fx-btn-primary w-fit">{label}</button>
+      )}
     </form>
   );
 }

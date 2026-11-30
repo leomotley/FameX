@@ -27,15 +27,17 @@ export async function replyTicketAction(_state: TicketState, formData: FormData)
   const user = await requireUser();
   const ticketId = String(formData.get("ticketId") ?? "");
   const body = String(formData.get("body") ?? "").trim();
+  const andClose = String(formData.get("andClose") ?? "") === "1";
   if (body.length < 1 || body.length > 4000) return { error: "support" };
   const ticket = await prisma.ticket.findUnique({ where: { id: ticketId } });
   if (!ticket) return { error: "generic" };
   if (user.role !== "owner" && ticket.userId !== user.id) return { error: "generic" };
-  if (ticket.status === "closed") return { error: "generic" };
+  if (ticket.status === "closed" && user.role !== "owner") return { error: "generic" };
   await prisma.ticketMessage.create({ data: { ticketId, authorId: user.id, body } });
+  const nextStatus = andClose && user.role === "owner" ? "closed" : user.role === "owner" ? "answered" : "open";
   await prisma.ticket.update({
     where: { id: ticketId },
-    data: { status: user.role === "owner" ? "answered" : "open" },
+    data: { status: nextStatus },
   });
   revalidatePath(`/support/${ticketId}`);
   revalidatePath("/support");
