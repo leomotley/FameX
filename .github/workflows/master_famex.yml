@@ -42,6 +42,13 @@ jobs:
           cp -r node_modules/.prisma .next/standalone/node_modules/.prisma
           cp -r node_modules/@prisma/client .next/standalone/node_modules/@prisma/client
           test -d .next/standalone/node_modules/discord.js
+          # argon2 is a native module used to verify legacy Perfect Panel passwords
+          mkdir -p .next/standalone/node_modules
+          cp -r node_modules/argon2 .next/standalone/node_modules/argon2
+          if [ -d node_modules/@phc ]; then cp -r node_modules/@phc .next/standalone/node_modules/@phc; fi
+          if [ -d node_modules/node-addon-api ]; then cp -r node_modules/node-addon-api .next/standalone/node_modules/node-addon-api; fi
+          if [ -d node_modules/node-gyp-build ]; then cp -r node_modules/node-gyp-build .next/standalone/node_modules/node-gyp-build; fi
+          test -d .next/standalone/node_modules/argon2
           cp package.json .next/standalone/package.json
           cp scripts/azure-boot.js .next/standalone/boot.js
           test -d .next/standalone/node_modules/.prisma

@@ -18,7 +18,7 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["discord.js", "@discordjs/ws", "zlib-sync", "bufferutil", "utf-8-validate"],
+  serverExternalPackages: ["discord.js", "@discordjs/ws", "zlib-sync", "bufferutil", "utf-8-validate", "argon2"],
   allowedDevOrigins: ["*.trycloudflare.com"],
   turbopack: {
     rules: {
