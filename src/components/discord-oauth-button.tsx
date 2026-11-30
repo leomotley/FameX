@@ -29,10 +29,11 @@ export function DiscordOAuthButton({
     setPending(true);
     setError("");
     try {
+      const errorCallbackURL = mode === "link" ? "/account" : "/sign-in";
       const result =
         mode === "link"
-          ? await authClient.linkSocial({ provider: "discord", callbackURL })
-          : await authClient.signIn.social({ provider: "discord", callbackURL });
+          ? await authClient.linkSocial({ provider: "discord", callbackURL, errorCallbackURL })
+          : await authClient.signIn.social({ provider: "discord", callbackURL, errorCallbackURL });
       if (result?.error) {
         setError(result.error.message || "Discord sign-in failed.");
         setPending(false);

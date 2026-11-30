@@ -158,6 +158,10 @@ export const auth = betterAuth({
       }
     : {},
   account: {
+    // The state is stored in the database. The extra signed cookie is dropped
+    // on the Discord redirect in production, which was returning state_mismatch
+    // and leaving the verification row unused.
+    skipStateCookieCheck: true,
     accountLinking: {
       enabled: true,
       trustedProviders: ["discord"],

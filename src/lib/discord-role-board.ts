@@ -7,6 +7,7 @@ import { FAMEX_GUILD_ID } from "./discord-roles";
 const LEVEL_CHANNEL_ID = "1191797774908403883";
 const LEVEL_MESSAGE_ID = "1576945246191878246";
 const RULES_CHANNEL_ID = "1191797694532948098";
+const RULES_MESSAGE_ID = "1576946610758226092";
 const MARKER = "FameX levels";
 const RULES_MARKER = "FameX rules";
 
@@ -101,14 +102,39 @@ function rulesEmbed() {
   return new EmbedBuilder()
     .setColor(0xc6ff3d)
     .setTitle("Server rules")
-    .setDescription("Keep the server useful for everyone.")
+    .setDescription("This server is for FameX account help, updates, and loyalty. These rules keep the server inside Discord's Terms of Service and Community Guidelines. Staff can remove messages or access when a rule is broken.")
     .addFields(
-      { name: "Not a marketplace", value: "Do not buy, sell, trade, or advertise in this server. That includes accounts, invites, and engagement." },
-      { name: "Be decent", value: "No spam, no pile-ons, and no sharing someone else's account." },
-      { name: "Keep business off the chat", value: "Use a ticket for account help. Do not ask members to fulfil requests in chat, and do not post catalogues here." },
       {
-        name: "Follow Discord's Terms of Service",
-        value: "This server complies with the Discord Terms of Service.\nhttps://discord.com/terms",
+        name: "1. Discord's rules come first",
+        value: "Follow the [Discord Terms of Service](https://discord.com/terms) and the [Community Guidelines](https://discord.com/guidelines). If Discord does not allow it, it is not allowed here. Do not ask staff to make an exception.",
+      },
+      {
+        name: "2. This is not a marketplace",
+        value: "Do not buy, sell, trade, or advertise in this server or in direct messages started from it. That includes accounts, invites, members, votes, servers, currency, and payment methods. No catalogues, prices, or deals in chat.",
+      },
+      {
+        name: "3. No spam, raids, or unsolicited messages",
+        value: "No repeated messages, mass mentions, copypasta, or walls of text. Do not post invite links. Do not direct-message members to promote something, ask them to join, boost, vote, or click a link. Report spam to staff. Do not pile on.",
+      },
+      {
+        name: "4. No scams or account theft",
+        value: "No phishing, malware, fake giveaways, or impersonation. Never ask for a password, a login code, a card, or a recovery code. FameX staff will not ask for your password. Do not share your own, or anyone else's, account access.",
+      },
+      {
+        name: "5. Be decent",
+        value: "No harassment, threats, hate, or sexual content. No slurs and no dogpiling. Do not publish someone's private information, photos, or account. English is preferred so staff can moderate. Debate the point, not the person.",
+      },
+      {
+        name: "6. Account help stays in tickets",
+        value: "Balance, sign-in, and account questions go through the buttons in <#1191803685420937216>. Do not ask other members to sort those out in public chat, and do not post personal account details in a public channel.",
+      },
+      {
+        name: "7. Staff and the server",
+        value: "Do not impersonate staff, the FameX bot, or another member. Do not argue a moderation decision in public. If you think a mistake was made, open a ticket. Evasion of a removal, or a ban, is a further breach.",
+      },
+      {
+        name: "8. You are responsible for what you post",
+        value: "You are responsible for your messages, your name, and your profile. Breaking these rules, or Discord's, can mean a warning, a removed message, or removal from the server. Serious cases are reported to Discord.",
       },
     )
     .setFooter({ text: RULES_MARKER });
@@ -120,19 +146,13 @@ export async function publishServerRules(client: Client) {
   if (!channel || channel.type === ChannelType.DM || !channel.isTextBased() || !channel.isSendable()) return;
   const embed = rulesEmbed();
   const next = JSON.stringify(embed.toJSON());
-  const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
-  const matches = recent?.filter((message) => message.author.id === client.user?.id && message.embeds.some((item) => item.footer?.text === RULES_MARKER));
-  const current = matches?.first();
+  const current = await channel.messages.fetch(RULES_MESSAGE_ID).catch(() => null);
   if (!current) {
-    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
-    console.log("Discord rules posted");
+    console.error("Discord rules message was not found");
     return;
   }
   if (JSON.stringify(current.embeds[0]?.toJSON()) !== next) {
     await current.edit({ embeds: [embed], allowedMentions: { parse: [] } });
     console.log("Discord rules updated");
-  }
-  for (const extra of matches?.filter((message) => message.id !== current.id).values() ?? []) {
-    await extra.delete().catch(() => undefined);
   }
 }

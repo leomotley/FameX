@@ -69,7 +69,6 @@ export function discordCommands() {
   const install = { integration_types: [0, 1], contexts: [0, 1, 2], dm_permission: true };
   return [
     { name: "connect", description: "How to connect this Discord account to FameX", ...install },
-    { name: "disconnect", description: "Disconnect this Discord account from FameX", ...install },
     { name: "balance", description: "Show your FameX balance", ...install },
     { name: "services", description: "Search FameX services", ...install, options: [{ name: "query", description: "Name to search for", type: 3, required: false }] },
     {
@@ -167,7 +166,6 @@ export async function handleDiscordInteraction(interaction: Interaction, origin:
   if (interaction.type !== 2) return message("FameX does not recognise that action.");
   const name = interaction.data?.name;
   if (name === "connect") return connectPrompt(origin);
-  if (name === "disconnect") return disconnect(actor);
   if (name === "balance") return balance(actor, origin);
   if (name === "services") return services(actor, String(option(interaction, "query") ?? ""), origin);
   if (name === "order") return startOrder(interaction, actor, origin);
@@ -218,16 +216,6 @@ function connectPrompt(origin: string, content = "Connect Discord from your Fame
       ...(url ? { components: [{ type: 1, components: [{ type: 2, style: 5, label: "Connect", url }] }] } : {}),
     },
   };
-}
-
-async function disconnect(actor: DiscordUser) {
-  const user = await linkedUser(actor.id);
-  if (!user) return message("This Discord account is not connected.");
-  const { releaseDiscordMember } = await import("./discord-roles");
-  await releaseDiscordMember(user.id).catch(() => undefined);
-  await prisma.account.deleteMany({ where: { userId: user.id, providerId: "discord" } });
-  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "", discordBoosting: false, discordRoles: "" } });
-  return message("Disconnected. Your FameX account is unchanged.");
 }
 
 async function balance(actor: DiscordUser, origin: string) {

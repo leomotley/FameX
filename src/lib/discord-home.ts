@@ -49,7 +49,7 @@ const GUIDES: Guide[] = [
     title: "Using the FameX bot",
     description: "Connect Discord from your FameX account first. These commands are for your account and for support. Purchases are not taken in Discord.",
     fields: [
-      { name: "Your account", value: "`/balance` shows your balance and level.\n`/daily` claims today's reward.\n`/connect` explains how to link Discord.\n`/disconnect` removes the link." },
+      { name: "Your account", value: "`/balance` shows your balance and level.\n`/daily` claims today's reward.\n`/connect` explains how to link Discord from your FameX account." },
       { name: "Support", value: "`/ticket` opens a private support channel.\n`/tickets` lists your latest tickets.\nYou can also use the buttons in <#1191803685420937216>." },
       { name: "What the bot tells you", value: "If Discord is connected, FameX sends you a direct message about your own balance, a referral credit, a new loyalty level, or a staff reply. These are one-to-one messages about your account, not announcements." },
       { name: "Not for sale", value: "Do not use the bot, or this server, to buy, sell, or advertise engagement. That includes members, invites, votes, and anything similar." },
