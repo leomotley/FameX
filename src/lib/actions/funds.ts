@@ -63,6 +63,21 @@ export async function decideTopUpAction(formData: FormData) {
   revalidatePath("/referrals");
 }
 
+export async function reopenTopUpAction(formData: FormData) {
+  const owner = await requireOwner();
+  const id = String(formData.get("id") ?? "");
+  const topUp = await prisma.topUp.findUnique({ where: { id }, include: { method: true } });
+  if (!topUp || topUp.status !== "rejected") return;
+  await prisma.topUp.update({
+    where: { id },
+    data: { status: "pending", rejectReason: null, decidedAt: null },
+  });
+  await audit(owner.id, "topup.reopen", id);
+  revalidatePath("/admin/payments");
+  revalidatePath(`/admin/payments/${id}`);
+  revalidatePath("/funds");
+}
+
 export async function settleTopUp(id: string) {
   const settings = await getSettings();
   await prisma.$transaction(async (tx) => {

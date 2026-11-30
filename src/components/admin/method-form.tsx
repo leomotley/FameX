@@ -7,9 +7,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 export function MethodForm({
   t,
   method,
+  drawer = false,
 }: {
   t: { name: string; instructions: string; feeHelp: string; minimum: string; maximum: string; fixedFee: string; variableFee: string; sort: string; methodOn: string; save: string; add: string };
   method?: { id: string; name: string; instructions: string; min: string; max: string; fixed: string; variable: string; sort: number; enabled: boolean; provider: string; clientId: string; secretSet: boolean; sandbox: boolean };
+  drawer?: boolean;
 }) {
   const [provider, setProvider] = useState(method?.provider ?? "manual");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -17,9 +19,9 @@ export function MethodForm({
   const [checked, check] = useActionState(testPaypalAction, {});
   const paypal = provider === "paypal";
   return (
-    <div className="mt-4 grid gap-3 rounded-[16px] border border-line p-4">
+    <div className={drawer ? "grid gap-3" : "mt-4 grid gap-3 rounded-[16px] border border-line p-4"}>
     <form action={savePaymentMethodAction} className="grid gap-3">
-      <h2 className="h3">{method ? `Edit ${method.name}` : "Add method"}</h2>
+      {drawer ? null : <h2 className="h3">{method ? `Edit ${method.name}` : "Add method"}</h2>}
       {method ? <input type="hidden" name="id" value={method.id} /> : null}
       <label className="fx-field">
         <span className="fx-label">Type</span>
@@ -74,7 +76,7 @@ export function MethodForm({
       </label>
       <Checkbox name="enabled" label={t.methodOn} defaultChecked={method?.enabled ?? true} />
       <div className="flex flex-wrap items-center gap-2">
-        <button className="fx-btn fx-btn-outline w-fit">{method ? "Save changes" : t.add}</button>
+        <button className={drawer ? "fx-btn fx-btn-primary w-full" : "fx-btn fx-btn-outline w-fit"}>{method ? "Save changes" : t.add}</button>
       </div>
     </form>
       {method ? (
