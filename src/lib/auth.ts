@@ -1,13 +1,26 @@
 import { betterAuth } from "better-auth";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
+import { verify as verifyArgon2 } from "argon2";
 import { randomBytes } from "node:crypto";
 import { prisma } from "./db";
 import { noteSession } from "./session-log";
 
 function referralCode() {
   return randomBytes(5).toString("hex");
+}
+
+async function verifyCredentialPassword(hash: string, password: string) {
+  if (hash.startsWith("$argon2")) {
+    try {
+      return await verifyArgon2(hash, password);
+    } catch {
+      return false;
+    }
+  }
+  return verifyPassword({ hash, password });
 }
 
 export const auth = betterAuth({
@@ -19,7 +32,12 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
     autoSignIn: true,
+    password: {
+      hash: async (password) => hashPassword(password),
+      verify: async ({ hash, password }) => verifyCredentialPassword(hash, password),
+    },
   },
+
   user: {
     additionalFields: {
       role: { type: "string", defaultValue: "customer", input: false },
