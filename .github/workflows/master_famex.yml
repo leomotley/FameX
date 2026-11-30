@@ -24,10 +24,12 @@ jobs:
           node-version: "26"
           cache: npm
 
-      - name: Install, generate, and build
+      - name: Install, generate, lint, typecheck, and build
         run: |
           npm ci
           npx prisma generate
+          npm run lint
+          npm run typecheck
           npm run build
 
       - name: Prepare standalone package

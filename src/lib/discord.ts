@@ -726,26 +726,6 @@ async function ticketControls(interaction: Interaction, actor: DiscordUser, cust
   });
 }
 
-async function openTicketTopic(interaction: Interaction, actor: DiscordUser, kind: string) {
-  const user = await linkedUser(actor.id);
-  if (user?.banned) return message("This FameX account is closed.");
-  if (!rateLimit(`ticket:${user?.id || actor.id}`, 5, 60 * 60_000).ok) return message("Too many tickets. Try again later.");
-  const label = TICKET_LABELS[kind] ?? "Support";
-  return finishInteraction(interaction, async () => {
-    const opened = await openDiscordTicket({
-      userId: user?.id,
-      discordId: actor.id,
-      username: actor.username,
-      kind,
-      subject: label,
-      body: "",
-    });
-    revalidatePath("/support");
-    revalidatePath("/admin/tickets");
-    return ticketOpenedText(opened);
-  });
-}
-
 async function startTicket(interaction: Interaction, actor: DiscordUser, subjectRaw: string, bodyRaw: string, origin: string) {
   const user = await linkedUser(actor.id);
   if (!user) return connectPrompt(origin);

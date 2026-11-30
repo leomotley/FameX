@@ -7,9 +7,7 @@ import { FAMEX_GUILD_ID, syncDiscordBooster, syncDiscordRoles } from "./discord-
 import { closeTicketChannel, importOpenTicketChannels, importTicketChannel, recordTicketChannelMessage } from "./discord-tickets";
 
 declare global {
-  // eslint-disable-next-line no-var
   var __famexDiscordPresence: Client | undefined;
-  // eslint-disable-next-line no-var
   var __famexDiscordTimer: ReturnType<typeof setInterval> | undefined;
 }
 

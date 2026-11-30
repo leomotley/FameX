@@ -134,7 +134,7 @@ async function attachChannelTicket(message: Message) {
 export async function recordTicketChannelMessage(message: Message) {
   if (!message.guildId || message.guildId !== FAMEX_GUILD_ID) return;
   if (message.author.id === message.client.user?.id) return;
-  let ticket = await prisma.ticket.findUnique({ where: { discordChannelId: message.channelId }, select: { id: true, userId: true, status: true } });
+  const ticket = await prisma.ticket.findUnique({ where: { discordChannelId: message.channelId }, select: { id: true, userId: true, status: true } });
   if (!ticket) {
     const attached = await attachChannelTicket(message);
     if (!attached) return;

@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
 import { prisma } from "./db";
 import { clientIp } from "./rate-limit";
-import { londonDay } from "./rewards";
-
 const notedDays = new Set<string>();
 const STALE_MS = 5 * 60_000;
+
+function londonDay(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(date);
+}
 
 export function deviceFromAgent(agent: string) {
   const browser = /Edg\//.test(agent) ? "Edge" : /Chrome\//.test(agent) ? "Chrome" : /Firefox\//.test(agent) ? "Firefox" : /Safari\//.test(agent) ? "Safari" : "Browser";

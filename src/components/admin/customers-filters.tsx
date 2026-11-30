@@ -4,67 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListFilter, X } from "lucide-react";
 import { listHref, type ListState } from "@/lib/admin-list";
+import {
+  customerFilterDefaults,
+  encodeCustomerFilters,
+  parseCustomerFilter,
+  type CustomerFilters,
+} from "@/lib/customer-filters";
 
-type Filters = {
-  email: string;
-  twoFactor: string;
-  discord: string;
-  balance: string;
-  access: string;
-};
-
-const defaults: Filters = {
-  email: "any",
-  twoFactor: "any",
-  discord: "any",
-  balance: "any",
-  access: "any",
-};
-
-function parseFilter(raw: string): Filters {
-  const parts = Object.fromEntries(
-    raw
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .map((part) => {
-        const [key, value] = part.split(":");
-        return [key, value];
-      }),
-  );
-  return {
-    email: parts.email || "any",
-    twoFactor: parts.twoFactor || "any",
-    discord: parts.discord || "any",
-    balance: parts.balance || "any",
-    access: parts.access || "any",
-  };
-}
-
-export function encodeCustomerFilters(filters: Filters) {
-  return Object.entries(filters)
-    .filter(([, value]) => value !== "any")
-    .map(([key, value]) => `${key}:${value}`)
-    .join(",");
-}
-
-export function customerFilterWhere(filter: string) {
-  const parsed = parseFilter(filter);
-  return {
-    ...(parsed.email === "verified" ? { emailVerified: true } : {}),
-    ...(parsed.email === "unverified" ? { emailVerified: false } : {}),
-    ...(parsed.twoFactor === "on" ? { twoFactorEnabled: true } : {}),
-    ...(parsed.twoFactor === "off" ? { twoFactorEnabled: false } : {}),
-    ...(parsed.discord === "connected" ? { discordId: { not: null } } : {}),
-    ...(parsed.discord === "none" ? { OR: [{ discordId: null }, { discordId: "" }] } : {}),
-    ...(parsed.balance === "has" ? { balancePence: { gt: 0 } } : {}),
-    ...(parsed.balance === "empty" ? { balancePence: { lte: 0 } } : {}),
-    ...(parsed.access === "active" ? { banned: false, disabled: false } : {}),
-    ...(parsed.access === "suspended" ? { OR: [{ banned: true }, { disabled: true }] } : {}),
-  };
-}
-
-const groups: { key: keyof Filters; title: string; options: { value: string; label: string }[] }[] = [
+const groups: { key: keyof CustomerFilters; title: string; options: { value: string; label: string }[] }[] = [
   {
     key: "email",
     title: "Email",
@@ -128,14 +75,14 @@ const chipLabels: Record<string, string> = {
 export function CustomersFilterChips({ path, state }: { path: string; state: ListState }) {
   const router = useRouter();
   const advanced = state.filter.includes(":");
-  const applied = useMemo(() => (advanced ? parseFilter(state.filter) : defaults), [advanced, state.filter]);
+  const applied = useMemo(() => (advanced ? parseCustomerFilter(state.filter) : customerFilterDefaults), [advanced, state.filter]);
   const chips = Object.entries(applied)
     .filter(([, value]) => value !== "any")
     .map(([key, value]) => `${key}:${value}`);
 
   if (chips.length === 0) return null;
 
-  function apply(next: Filters) {
+  function apply(next: CustomerFilters) {
     router.push(listHref(path, state, { filter: encodeCustomerFilters(next), page: 1 }));
   }
 
@@ -155,7 +102,7 @@ export function CustomersFilterChips({ path, state }: { path: string; state: Lis
           <X size={12} strokeWidth={1.5} />
         </button>
       ))}
-      <button type="button" className="text-xs text-ink-muted hover:text-ink" onClick={() => apply(defaults)}>
+      <button type="button" className="text-xs text-ink-muted hover:text-ink" onClick={() => apply(customerFilterDefaults)}>
         Clear all
       </button>
     </div>
@@ -165,13 +112,13 @@ export function CustomersFilterChips({ path, state }: { path: string; state: Lis
 export function CustomersFilters({ path, state }: { path: string; state: ListState }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(() => parseFilter(state.filter.includes(":") ? state.filter : ""));
+  const [draft, setDraft] = useState(() => parseCustomerFilter(state.filter.includes(":") ? state.filter : ""));
   const [box, setBox] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const advanced = state.filter.includes(":");
-  const applied = useMemo(() => (advanced ? parseFilter(state.filter) : defaults), [advanced, state.filter]);
+  const applied = useMemo(() => (advanced ? parseCustomerFilter(state.filter) : customerFilterDefaults), [advanced, state.filter]);
   const activeCount = Object.values(applied).filter((value) => value !== "any").length;
 
   useEffect(() => {
@@ -210,7 +157,7 @@ export function CustomersFilters({ path, state }: { path: string; state: ListSta
     return () => document.removeEventListener("pointerdown", onPointer);
   }, [open]);
 
-  function apply(next: Filters) {
+  function apply(next: CustomerFilters) {
     router.push(listHref(path, state, { filter: encodeCustomerFilters(next), page: 1 }));
     setOpen(false);
   }
@@ -238,7 +185,7 @@ export function CustomersFilters({ path, state }: { path: string; state: ListSta
         >
           <div className="mb-3 flex items-center justify-between">
             <p className="font-medium">Filters</p>
-            <button type="button" className="text-sm text-ink-muted hover:text-ink" onClick={() => setDraft(defaults)}>
+            <button type="button" className="text-sm text-ink-muted hover:text-ink" onClick={() => setDraft(customerFilterDefaults)}>
               Reset
             </button>
           </div>

@@ -1,12 +1,13 @@
 import { Download } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { CustomersFilterChips, CustomersFilters, customerFilterWhere } from "@/components/admin/customers-filters";
+import { CustomersFilterChips, CustomersFilters } from "@/components/admin/customers-filters";
 import { CustomersTable } from "@/components/admin/customers-table";
 import { FilterTabs } from "@/components/admin/filter-tabs";
 import { ListControls } from "@/components/admin/list-controls";
 import { AdminPagination } from "@/components/admin/pagination";
 import { PageHeader } from "@/components/admin/page-header";
 import { listHref, listState } from "@/lib/admin-list";
+import { customerFilterWhere } from "@/lib/customer-filters";
 import { formatLastSeen, formatPence, formatShortDate } from "@/lib/format";
 import { headlineRole, levelFor } from "@/lib/loyalty-levels";
 import { loyaltyPenceForUsers } from "@/lib/loyalty";
