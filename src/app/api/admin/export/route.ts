@@ -3,6 +3,7 @@ import { catalogueCopy } from "@/lib/catalogue-name";
 import { prisma } from "@/lib/db";
 import { formatDateTime, formatPence } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
+import { isStaff } from "@/lib/roles";
 import { getRealUser } from "@/lib/session";
 
 function csv(rows: string[][]) {
@@ -17,7 +18,7 @@ function pageOf(kind: string) {
 
 export async function GET(request: Request) {
   const owner = await getRealUser();
-  if (!owner || owner.role !== "owner") return new NextResponse("Forbidden", { status: 403 });
+  if (!owner || !isStaff(owner.role)) return new NextResponse("Forbidden", { status: 403 });
   const url = new URL(request.url);
   const userId = url.searchParams.get("user") ?? "";
   const kind = url.searchParams.get("kind") ?? "";
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
     const where = {
       ...(ids.length ? { id: { in: ids } } : {}),
       ...(q ? { OR: [{ email: { contains: q } }, { name: { contains: q } }, { signupIp: { contains: q } }, { discordName: { contains: q } }] } : {}),
-      ...(!ids.length && !advanced && filter !== "owner" ? { role: "customer" } : {}),
+      ...(!ids.length && !advanced && filter !== "owner" ? { role: { in: ["customer", "admin", "owner"] } } : {}),
       ...(!ids.length && filter === "owner" ? { role: "owner" } : {}),
       ...(!ids.length && !advanced && filter === "banned" ? { banned: true } : {}),
       ...(!ids.length && !advanced && filter === "disabled" ? { disabled: true } : {}),

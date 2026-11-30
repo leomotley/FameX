@@ -22,6 +22,7 @@ export type CustomerRow = {
   discord: string | null;
   banned: boolean;
   disabled: boolean;
+  role: string;
 };
 
 function Mark({ on }: { on: boolean }) {
@@ -135,7 +136,10 @@ export function CustomersTable({
                       <img src={user.image || avatarFor(user.id)} alt="" className="size-8 rounded-full" />
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{user.name}</span>
-                        <span className="block truncate text-xs text-ink-muted">{user.email}</span>
+                        <span className="block truncate text-xs text-ink-muted">
+                          {user.role === "admin" ? "Admin · " : user.role === "owner" ? "Owner · " : ""}
+                          {user.email}
+                        </span>
                       </span>
                     </Link>
                   </td>
@@ -160,20 +164,28 @@ export function CustomersTable({
                         label={`Actions for ${user.name}`}
                         items={[
                           { label: "Open customer", icon: <Eye size={16} strokeWidth={1.5} />, href: `/admin/customers/${user.id}` },
-                          {
-                            label: "View as user",
-                            icon: <Eye size={16} strokeWidth={1.5} />,
-                            action: impersonateAction,
-                            fields: { userId: user.id, return: listHref(path, state) },
-                          },
-                          {
-                            label: user.banned ? "Allow sign-in" : "Suspend",
-                            icon: <Ban size={16} strokeWidth={1.5} />,
-                            action: setUserAccessAction,
-                            fields: { userId: user.id, field: "banned", value: user.banned ? "0" : "1" },
-                            danger: !user.banned,
-                            confirm: user.banned ? undefined : "simple",
-                          },
+                          ...(user.role === "customer"
+                            ? [
+                                {
+                                  label: "View as user",
+                                  icon: <Eye size={16} strokeWidth={1.5} />,
+                                  action: impersonateAction,
+                                  fields: { userId: user.id, return: listHref(path, state) },
+                                },
+                              ]
+                            : []),
+                          ...(user.role !== "owner"
+                            ? [
+                                {
+                                  label: user.banned ? "Allow sign-in" : "Suspend",
+                                  icon: <Ban size={16} strokeWidth={1.5} />,
+                                  action: setUserAccessAction,
+                                  fields: { userId: user.id, field: "banned", value: user.banned ? "0" : "1" },
+                                  danger: !user.banned,
+                                  confirm: user.banned ? undefined : ("simple" as const),
+                                },
+                              ]
+                            : []),
                         ]}
                       >
                         <MoreHorizontal size={16} strokeWidth={1.5} />

@@ -3,20 +3,30 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AuthForm } from "@/components/auth-form";
 import { AuthStage } from "@/components/auth-stage";
+import { AuthDiscordDivider, DiscordOAuthButton } from "@/components/discord-oauth-button";
 import { PublicFrame } from "@/components/public-frame";
 import { signUpAction } from "@/lib/actions/auth";
+import { discordOAuthEnabled } from "@/lib/auth";
 import { getOptionalUser } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
 
 export default async function SignUpPage() {
   if (await getOptionalUser()) redirect("/dashboard");
   const [t, errors, legal, settings] = await Promise.all([getTranslations("auth"), getTranslations("errors"), getTranslations("legal"), getSettings()]);
+  const discord = discordOAuthEnabled();
+  const open = settings.registrationOpen && !settings.maintenance;
   return (
     <PublicFrame>
       <AuthStage>
         <h1 className="font-display text-[40px] font-bold leading-none tracking-[-0.04em]">{t("signUpTitle")}</h1>
-        {settings.registrationOpen && !settings.maintenance ? (
-          <div className="mt-8">
+        {open ? (
+          <div className="mt-8 grid gap-4">
+            {discord ? (
+              <>
+                <DiscordOAuthButton mode="signin" callbackURL="/dashboard" label={t("discordContinue")} />
+                <AuthDiscordDivider />
+              </>
+            ) : null}
             <AuthForm
               action={signUpAction}
               submit={t("submitSignUp")}

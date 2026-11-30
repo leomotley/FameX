@@ -9,7 +9,8 @@ import { prisma } from "../db";
 import { parsePoundsToPence } from "../format";
 import { depositFeePence } from "../money";
 import { getSettings } from "../settings";
-import { requireOwner, requireUser } from "../session";
+import { isStaff } from "../roles";
+import { requireStaff, requireUser } from "../session";
 
 export type FundState = { error?: string; notice?: string };
 
@@ -20,7 +21,7 @@ export async function requestTopUpAction(_state: FundState, formData: FormData):
   });
   if (!method) return { error: "invalid" };
   const settings = await getSettings();
-  if (settings.maintenance && user.role !== "owner") return { error: "paused" };
+  if (settings.maintenance && !isStaff(user.role)) return { error: "paused" };
   const amount = parsePoundsToPence(String(formData.get("amount") ?? ""));
   const reference = String(formData.get("reference") ?? "").trim();
   if (amount == null || amount < method.minPence || amount > method.maxPence) return { error: "amount" };
@@ -35,7 +36,7 @@ export async function requestTopUpAction(_state: FundState, formData: FormData):
 }
 
 export async function decideTopUpAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const decision = String(formData.get("decision") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
@@ -64,7 +65,7 @@ export async function decideTopUpAction(formData: FormData) {
 }
 
 export async function reopenTopUpAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const topUp = await prisma.topUp.findUnique({ where: { id }, include: { method: true } });
   if (!topUp || topUp.status !== "rejected") return;
@@ -120,7 +121,7 @@ export async function startPaypalAction(_state: FundState, formData: FormData): 
   const amount = parsePoundsToPence(String(formData.get("amount") ?? ""));
   if (!method?.clientId || !method.clientSecret) return { error: "paypal", notice: "PayPal is not set up yet. Add the client ID and secret in Admin, under Payments." };
   if (amount == null || amount < method.minPence || amount > method.maxPence) return { error: "amount" };
-  if (settings.maintenance && user.role !== "owner") return { error: "paused" };
+  if (settings.maintenance && !isStaff(user.role)) return { error: "paused" };
   const feePence = depositFeePence(amount, method.feeFixedPence, method.feeVariableBps);
   const topUp = await prisma.topUp.create({
     data: { userId: user.id, methodId: method.id, amountPence: amount, feePence, reference: "paypal" },

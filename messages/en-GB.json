@@ -57,6 +57,7 @@
     "submitSignUp": "Create account",
     "submitSetup": "Create owner",
     "verify": "Verify code",
+    "discordContinue": "Continue with Discord",
     "noAccount": "New to FameX?",
     "hasAccount": "Already have an account?",
     "closed": "Registration is closed.",

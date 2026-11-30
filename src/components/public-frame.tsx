@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { MarketingFooter, MarketingHeader } from "./marketing";
 import { getContent } from "@/lib/content";
+import { isStaff } from "@/lib/roles";
 import { getOptionalUser } from "@/lib/session";
 import { MaintenanceNotice } from "./maintenance";
 import { getSettings } from "@/lib/settings";
@@ -13,10 +14,11 @@ export async function PublicFrame({ children }: { children: React.ReactNode }) {
     getContent(),
     getSettings(),
   ]);
+  const staff = Boolean(user && isStaff(user.role));
   return (
     <div className="min-h-screen bg-bg">
-      {settings.maintenance && user?.role === "owner" ? <div className="bg-accent-subtle px-4 py-3 text-center text-sm">Maintenance is on. Customers see a closed site.</div> : null}
-      {content.announcement && !(settings.maintenance && user?.role !== "owner") ? <div className="border-b border-line px-4 py-3 text-center text-sm text-ink-muted">{content.announcement}</div> : null}
+      {settings.maintenance && staff ? <div className="bg-accent-subtle px-4 py-3 text-center text-sm">Maintenance is on. Customers see a closed site.</div> : null}
+      {content.announcement && !(settings.maintenance && !staff) ? <div className="border-b border-line px-4 py-3 text-center text-sm text-ink-muted">{content.announcement}</div> : null}
       <MarketingHeader
         signedIn={Boolean(user)}
         labels={{
@@ -29,7 +31,7 @@ export async function PublicFrame({ children }: { children: React.ReactNode }) {
           light: t("themeLight"),
         }}
       />
-      <div id="content">{settings.maintenance && user?.role !== "owner" ? <MaintenanceNotice message={settings.maintenanceMessage} /> : children}</div>
+      <div id="content">{settings.maintenance && !staff ? <MaintenanceNotice message={settings.maintenanceMessage} /> : children}</div>
       <MarketingFooter terms={legal("terms")} privacy={legal("privacy")} refunds={legal("refunds")} use={legal("use")} cookies={legal("cookies")} />
     </div>
   );

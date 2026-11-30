@@ -26,12 +26,14 @@ const sortOptions = [
   { value: "discordName", dir: "asc" as const, label: "Discord, A to Z" },
 ];
 
+const people: Prisma.UserWhereInput = { role: { in: ["customer", "admin", "owner"] } };
+
 function tabWhere(tab: string): Prisma.UserWhereInput {
-  if (tab === "unverified") return { role: "customer", emailVerified: false };
-  if (tab === "balance") return { role: "customer", balancePence: { gt: 0 } };
-  if (tab === "2fa") return { role: "customer", twoFactorEnabled: true };
-  if (tab === "suspended") return { role: "customer", OR: [{ banned: true }, { disabled: true }] };
-  return { role: "customer" };
+  if (tab === "unverified") return { ...people, emailVerified: false };
+  if (tab === "balance") return { ...people, balancePence: { gt: 0 } };
+  if (tab === "2fa") return { ...people, twoFactorEnabled: true };
+  if (tab === "suspended") return { ...people, OR: [{ banned: true }, { disabled: true }] };
+  return people;
 }
 
 function orderByFor(sort: string, dir: "asc" | "desc"): Prisma.UserOrderByWithRelationInput {
@@ -125,6 +127,7 @@ export default async function CustomersPage({
           discord: user.discordName || user.discordId,
           banned: user.banned,
           disabled: user.disabled,
+          role: user.role,
         }))}
       />
       <AdminPagination path={path} state={listStateValue} total={total} />

@@ -16,10 +16,10 @@ export default async function AcceptableUsePage() {
     : "Report misuse from a support ticket in your account.";
   return (
     <PublicFrame>
-      <article className="mx-auto max-w-3xl px-4 py-12">
+      <section className="fx-frame px-6 py-12 md:py-16">
         <h1 className="h1">{t("use")}</h1>
         <PolicyBody sections={acceptableUse} contact={contact} />
-      </article>
+      </section>
     </PublicFrame>
   );
 }

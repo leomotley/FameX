@@ -4,31 +4,51 @@ export const terms: PolicySection[] = [
   {
     heading: "Who we are",
     paragraphs: [
-      "FameX sells delivery of followers, likes, views, comments, and similar engagement to a link you provide. These terms are the contract between you and the operator of FameX.",
-      "They apply wherever you use the site, including the United Kingdom, the European Economic Area, and the United States. If a mandatory law in your place of residence gives you a right these terms cannot remove, that right still applies.",
+      "FameX sells promotional delivery, such as followers, likes, views, comments, and similar engagement, to a link you provide. These terms are the contract between you and the person or company that operates FameX from time to time.",
+      "They apply wherever you use the site, the API, or the Discord bot, including the United Kingdom, the European Economic Area, and the United States. If a mandatory law in your place of residence gives you a right these terms cannot remove, that right still applies.",
+      "Nothing in these terms makes you our partner, agent, or employee. We do not act as a bank, an e-money institution, or a payment institution. Your balance is store credit for FameX services.",
+    ],
+  },
+  {
+    heading: "The service",
+    paragraphs: [
+      "An order is a request that we ask a supplier to deliver the quantity you choose to the link you provide. We do not own Instagram, TikTok, YouTube, X, Twitch, or any other network, and we are not endorsed by them.",
+      "Delivery time, minimums, maximums, refill, and whether an order can be cancelled are shown on the service before you pay. Those facts are part of the order. We can change the catalogue, prices, and refill rules for future orders.",
+      "We do not promise a place in a feed, a lasting count, sales, followers who stay, or that a network will allow the delivery. Counts can drop. A network can remove engagement, limit an account, or close it. That risk is yours.",
+      "The Discord bot, the website, and the API are the same service. We can change or retire any of them.",
     ],
   },
   {
     heading: "Accounts",
     paragraphs: [
-      "You must be 18 or older. You give a real email address and you keep your password and API key to yourself. One person may hold one account unless we agree otherwise.",
-      "We can refuse registration, close an account, or decline an order that breaks these terms, the acceptable use rules, or the law.",
+      "You must be 18 or older, and you must be able to enter a contract. You give a real email address and you keep your password, sessions, and API key to yourself. One person may hold one account unless we agree otherwise.",
+      "If you buy for a business, you confirm you have authority to bind that business, and consumer-only rights do not apply to those orders except where the law says they still do.",
+      "We can refuse registration, close an account, or decline an order that breaks these terms, the acceptable use rules, or the law. We can do that without notice where we need to protect FameX, other customers, a supplier, or a third party.",
     ],
   },
   {
-    heading: "Orders and prices",
+    heading: "Balance and payments",
     paragraphs: [
-      "The price you see at checkout is the price you pay. It is taken from your balance when the order is placed. We do not show the supplier's rate.",
-      "An order is a request to deliver the quantity you choose to the link you provide. Delivery time, refill, and cancellation depend on the service, and those facts are shown before you pay.",
-      "If the supplier stops offering a service, we remove it from the catalogue. An order for a removed service does not go through, and any charge is returned to your balance.",
-      "If the supplier rejects an order, the charge returns to your balance. A partial delivery may use part of the charge. We record balance corrections with a reason.",
+      "You add funds by a top-up we approve, or by another method we offer. Until we approve a top-up, your balance does not change. An approved amount becomes store credit on your account. It is not a deposit in a bank, it earns no interest, and it is not protected by the Financial Services Compensation Scheme.",
+      "The price you see at checkout is the price taken from your balance when the order is placed. We do not show the supplier's rate. Prices are as shown. You are responsible for any tax in your country unless the law requires us to collect it.",
+      "If you dispute a card or PayPal payment with your bank or PayPal before you have given us a fair chance to look at it, we can suspend the account, reverse the related credit, and recover our costs and any amount still owed. We can set off amounts you owe us against your balance.",
+      "We can correct a balance that is wrong because of an error, a rejected order, a chargeback, or fraud. We record the reason.",
     ],
   },
   {
-    heading: "Your link",
+    heading: "Orders",
     paragraphs: [
-      "You confirm you have the right to promote the account or page at the link you submit. You are responsible for the rules of the network that hosts that account.",
-      "FameX does not guarantee a position in a feed, a lasting follower count, or that a network will allow the delivery. Networks can remove engagement at any time.",
+      "If the supplier stops offering a service, we remove it from the catalogue. An order that cannot be placed is not charged, or the charge returns to your balance.",
+      "If the supplier rejects an order, the charge returns to your balance. A partial delivery may use part of the charge. A refill, where the service offers one, is the remedy for a drop inside the refill window. It is not a promise that the count will stay forever.",
+      "You must not place an order you do not intend to pay for, or point an order at a link you do not control or have permission to promote.",
+    ],
+  },
+  {
+    heading: "Your link and the networks",
+    paragraphs: [
+      "You confirm you have the right to promote the account, page, or post at the link you submit, and that the order will not break the law or the acceptable use rules.",
+      "You accept the rules of the network that hosts that account. Those networks may forbid bought engagement. FameX does not advise you that a network will allow it. If a network removes delivery, restricts the account, or closes it, that is not a failure of the order by itself, and we are not liable for that loss.",
+      "You will not claim that FameX, or the engagement, is official, organic, or provided by the network.",
     ],
   },
   {
@@ -38,22 +58,57 @@ export const terms: PolicySection[] = [
     ],
   },
   {
-    heading: "Acceptable use",
+    heading: "Your responsibility to us",
     paragraphs: [
-      "You follow the acceptable use rules. We can stop an order or an account that is used to harass, deceive, or break the law.",
+      "You will cover FameX against claims, losses, and reasonable costs that come from your link, your content, your breach of these terms, a chargeback you raise without cause, or a network, person, or authority complaining about an order you placed.",
+      "This includes a claim that you had no right to the account, that the order broke a platform rule, or that the order harmed someone. It does not apply to the extent the claim is caused by our fraud or by our deliberate default.",
+      "You will not try to identify, contact, or contract with our suppliers in order to cut FameX out, and you will not copy the site to run a competing panel.",
+    ],
+  },
+  {
+    heading: "Stopping an account",
+    paragraphs: [
+      "We can suspend or close an account, cancel open orders, and hold a balance while we investigate misuse, a chargeback, a legal request, or a suspected breach. If we cancel an order that has not been delivered, the unused charge returns to the balance.",
+      "If we close an account for breach, we can keep store credit that covers amounts you owe us, including the cost of a chargeback. Any remainder is dealt with under the refunds page and under any consumer law that still applies.",
+    ],
+  },
+  {
+    heading: "Selling or closing FameX",
+    paragraphs: [
+      "We can sell, transfer, or novate FameX, including customer accounts, balances, orders, and these terms, to another person or company. That successor takes our place. We will tell you when a transfer of your account is complete, unless the law lets us complete it without notice.",
+      "You agree that we can make that transfer without asking again, so the business can be sold or moved into another company. A buyer who takes the accounts is bound by these terms for the services they continue.",
+      "We can also stop the service, close the site, or wind the business down. We do not have to keep any service, supplier, or feature available. Open orders that cannot be finished can be cancelled, and the unused charge returned to your balance.",
+      "If we close the service, we will give a reasonable window, where it is practical, for you to use remaining store credit or to ask for unused funds where the law requires a refund. After that window, unused store credit ends, except where a consumer law says we must still return it. Store credit is not a debt that ranks ahead of other creditors if the operator is insolvent, except as insolvency law requires.",
+      "The Contracts (Rights of Third Parties) Act 1999 does not give anyone else a right to enforce these terms, except a successor we transfer them to.",
     ],
   },
   {
     heading: "Liability",
     paragraphs: [
-      "We do not exclude liability for death or personal injury caused by negligence, for fraud, or for any duty that a law in your country says we cannot exclude.",
-      "Subject to that, we are not liable for loss of profit, loss of reputation, or a network removing the delivery. Our liability for a single order is limited to the amount charged for that order, except where a consumer law sets a different limit.",
+      "We do not exclude liability for death or personal injury caused by negligence, for fraud or fraudulent misrepresentation, or for any duty that a law says we cannot exclude or limit.",
+      "Subject to that, we are not liable for loss of profit, loss of revenue, loss of goodwill, loss of followers or reputation, a network removing delivery or closing an account, a supplier outage, or any indirect or consequential loss.",
+      "Subject to that, our total liability arising out of an order is limited to the amount charged for that order. Our total liability for anything else in a contract year is limited to the amount you paid us in the three months before the claim. If you are a consumer, this cap does not apply where the Consumer Rights Act 2015, or an equivalent law where you live, sets a different rule.",
+      "The service is provided with reasonable care and skill. We do not give any other condition, warranty, or representation, except ones the law will not let us exclude.",
+    ],
+  },
+  {
+    heading: "Events outside our control",
+    paragraphs: [
+      "We are not liable for delay or failure caused by something outside our reasonable control, including a supplier outage, a network changing its systems, a payment provider, a hosting failure, or a change in the law. We will start again when we reasonably can, or cancel the affected order and return the unused charge.",
+    ],
+  },
+  {
+    heading: "Changes and the whole contract",
+    paragraphs: [
+      "We can update these terms. The new terms apply from the time we publish them. If a change materially reduces your rights, we will take reasonable steps to draw it to your attention. Orders already placed keep the terms that applied when you placed them, except where the change is required by law.",
+      "These terms, the refunds page, the acceptable use page, the privacy page, and the details shown on a service before you pay, are the whole contract. They replace earlier versions.",
+      "If a court holds that part of these terms cannot be enforced, the rest still applies. If we do not insist on a right at once, we can still use it later.",
     ],
   },
   {
     heading: "Law",
     paragraphs: [
-      "These terms are governed by the law of England and Wales. The courts of England and Wales can hear a dispute. If you are a consumer in the UK, the EEA, or a US state, you can also use the courts and mandatory protections of your home country or state.",
+      "These terms are governed by the law of England and Wales. The courts of England and Wales have exclusive jurisdiction, except that if you are a consumer in the UK, the EEA, or a US state you can also use the courts and mandatory protections of your home country or state, and we can bring a claim in your home courts.",
     ],
   },
 ];
@@ -62,7 +117,7 @@ export const privacy: PolicySection[] = [
   {
     heading: "What we collect",
     paragraphs: [
-      "We collect your name, email address, password hash, balance, orders, the links you submit, support messages, referral relationships, and API key hashes. Sign-in sessions store an IP address, an approximate location from that address, and the browser and device, so we can keep the account secure. An account keeps up to five active sessions.",
+      "We collect your name, email address, password hash, balance, orders, the links you submit, support messages, referral relationships, and API key hashes. If you connect Discord, we store the Discord account id, the Discord name, and the tokens Discord gives us so you can sign in and use the bot. Sign-in sessions store an IP address, an approximate location from that address, and the browser and device, so we can keep the account secure. An account keeps up to five active sessions.",
       "The theme choice stays in your browser. The referral cookie stores a code for 30 days if you open a referral link. Both are used to run the site, not to advertise to you.",
     ],
   },
@@ -78,6 +133,7 @@ export const privacy: PolicySection[] = [
     paragraphs: [
       "When you place an order we send the link, the quantity, and the service to our fulfilment provider. Your password, balance, and API key are not sent. The provider may be outside the United Kingdom and the European Economic Area.",
       "Where the law requires a transfer tool, we use the UK International Data Transfer Addendum or the EU standard contractual clauses. You can ask for a summary of the safeguards we use.",
+      "If we sell or transfer FameX, we can pass your account data to the buyer so they can run the service. The buyer becomes responsible for that data from the transfer. We can also share information with professional advisers, payment providers, and authorities when the law requires it or when we need to defend a claim.",
     ],
   },
   {
@@ -130,7 +186,9 @@ export const refunds: PolicySection[] = [
     heading: "Top-ups",
     paragraphs: [
       "A top-up is a request. It does not move money until we approve it. If we reject it, your balance does not change.",
-      "An approved top-up is added to your balance. We do not automatically pay it back to your bank. If you are a consumer and the law in your country requires a refund of unused funds, write to support and we will follow that law.",
+      "An approved top-up becomes store credit. We do not automatically pay it back to your bank or card. Store credit is for FameX services. It is not a cash balance you can withdraw on demand.",
+      "If you are a consumer and the law in your country requires a refund of unused funds, write to support and we will follow that law. A completed delivery, a later drop in count, or a network restricting the account is not by itself a reason for a cash refund. Use the refill on the service where one is offered.",
+      "If we close FameX, unused store credit is handled as the terms describe: a window to use it or to request what the law requires, then the credit ends except where consumer law still requires a refund.",
     ],
   },
   {
@@ -211,7 +269,8 @@ export const acceptableUse: PolicySection[] = [
   {
     heading: "Do not attack the service",
     paragraphs: [
-      "You may not probe, overload, or bypass the site, the API, or another customer's account. You may not share your API key or try to use someone else's.",
+      "You may not probe, overload, or bypass the site, the API, the Discord bot, or another customer's account. You may not share your API key or try to use someone else's.",
+      "You may not open tickets, orders, or accounts in bulk to strain the service, and you may not pretend a ticket is from someone else.",
       "Automated use is allowed through your own API key and the documented actions. It is not allowed if it is used to scrape prices for a competing panel or to place orders you do not intend to pay for.",
     ],
   },

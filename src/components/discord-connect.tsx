@@ -1,19 +1,41 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
+import { DiscordOAuthButton } from "@/components/discord-oauth-button";
 import { discordUnlinkAction, type DiscordState } from "@/lib/actions/discord";
 
-export function DiscordConnect({ linkedName }: { linkedName: string }) {
+export function DiscordConnect({
+  linkedName,
+  avatarUrl,
+  oauthEnabled,
+}: {
+  linkedName: string;
+  avatarUrl: string;
+  oauthEnabled: boolean;
+}) {
   const [unlinkState, unlinkAction, unlinkPending] = useActionState(discordUnlinkAction, {} as DiscordState);
   return (
     <div className="mt-4 grid gap-3">
-      {linkedName ? <p className="text-sm text-ink">Connected as {linkedName}</p> : <p className="text-sm text-ink-muted">Not connected.</p>}
+      {linkedName ? (
+        <p className="flex items-center gap-2 text-sm text-ink">
+          {avatarUrl ? <img src={avatarUrl} alt="" className="size-6 rounded-full" /> : null}
+          Connected as {linkedName}
+        </p>
+      ) : (
+        <p className="text-sm text-ink-muted">Not connected.</p>
+      )}
       {unlinkState.notice ? <p className="text-sm text-accent-text">Disconnected.</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Link href="/discord" className="fx-btn fx-btn-primary">
-          {linkedName ? "Connect a different account" : "Connect Discord"}
-        </Link>
+        {oauthEnabled ? (
+          <DiscordOAuthButton
+            mode="link"
+            callbackURL="/account"
+            label={linkedName ? "Reconnect Discord" : "Connect Discord"}
+            className="fx-btn fx-btn-primary"
+          />
+        ) : (
+          <p className="text-sm text-ink-muted">Discord sign-in is not available yet.</p>
+        )}
         {linkedName ? (
           <form action={unlinkAction}>
             <button className="fx-btn fx-btn-outline" disabled={unlinkPending}>

@@ -41,10 +41,12 @@ export function ApiKeyForm({ label, once }: { label: string; once: string }) {
 
 export function TwoFactorForm({
   enabled,
+  required = false,
   labels,
   errors,
 }: {
   enabled: boolean;
+  required?: boolean;
   labels: { password: string; turnOn: string; turnOff: string; code: string; confirm: string; backup: string; backupHelp: string; enabled: string; disabled: string };
   errors: Record<string, string>;
 }) {
@@ -60,6 +62,9 @@ export function TwoFactorForm({
     if (state.notice === "enabled" || off.notice === "disabled") router.refresh();
   }, [off.notice, router, state.notice]);
   if (enabled) {
+    if (required) {
+      return <p className="text-sm text-accent-text">{labels.enabled} Admin accounts keep this on.</p>;
+    }
     return (
       <form action={disable} className="grid gap-4">
         <p className="text-sm text-accent-text">{labels.enabled}</p>

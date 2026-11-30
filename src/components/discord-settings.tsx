@@ -25,7 +25,7 @@ export function DiscordSettings({
     <section id="discord" className="scroll-mt-6 rounded-[16px] border border-line bg-surface p-5">
       <h2 className="h3">Discord</h2>
       <p className="mt-1 text-sm text-ink-muted">
-        Customers connect their FameX account, then use /balance, /services, /order, and /orders in Discord.
+        Customers connect Discord from their account page, then use /balance, /services, /order, /orders, /ticket, and /tickets. Register commands again so /connect no longer asks for a code.
       </p>
       <div className="mt-4 grid gap-4">
         <div>

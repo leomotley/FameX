@@ -7,7 +7,8 @@ import QRCode from "qrcode";
 import { auth } from "../auth";
 import { prisma } from "../db";
 import { isAvatar } from "../avatars";
-import { requireUser } from "../session";
+import { isStaff } from "../roles";
+import { getRealUser, requireUser } from "../session";
 
 export type AccountState = { error?: string; notice?: string; apiKey?: string; totpUri?: string; backupCodes?: string[] };
 
@@ -70,7 +71,9 @@ export async function enableTwoFactorAction(_state: AccountState, formData: Form
 }
 
 export async function disableTwoFactorAction(_state: AccountState, formData: FormData): Promise<AccountState> {
-  await requireUser();
+  const user = await requireUser();
+  const real = await getRealUser();
+  if (real && real.id === user.id && isStaff(real.role)) return { error: "generic" };
   try {
     await auth.api.disableTwoFactor({
       body: { password: String(formData.get("password") ?? "") },

@@ -6,6 +6,7 @@ import { parsePoundsToPence } from "./format";
 import { depositFeePence, penceToRateString } from "./money";
 import { placeOrder, refillStatus, requestCancel, requestRefill } from "./orders";
 import { categoryNames, toServiceView } from "./services";
+import { isStaff } from "./roles";
 import { getSettings } from "./settings";
 
 function orderError(error: string) {
@@ -23,7 +24,7 @@ function money(pence: number) {
 
 export async function runCustomerAction(user: User, params: Record<string, string>, origin: string) {
   const action = params.action;
-  if (user.role !== "owner" && action !== "balance") {
+  if (!isStaff(user.role) && action !== "balance") {
     const settings = await getSettings();
     if (settings.maintenance) return { error: "FameX is in maintenance." };
   }

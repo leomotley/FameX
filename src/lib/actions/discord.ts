@@ -1,33 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { discordCode, discordConfig, registerDiscordCommands } from "../discord";
-import { hashToken } from "../oauth";
+import { registerDiscordCommands } from "../discord";
 import { prisma } from "../db";
 import { requireOwner, requireUser } from "../session";
 
 export type DiscordState = { error?: string; notice?: string; code?: string; linkedName?: string };
 
-export async function discordLinkStatusAction(): Promise<{ linkedName: string }> {
-  const user = await requireUser();
-  return { linkedName: user.discordName || (user.discordId ? "Discord" : "") };
-}
-
-export async function discordCodeAction(_state: DiscordState): Promise<DiscordState> {
-  const user = await requireUser();
-  const config = await discordConfig();
-  if (!config.publicKey || !config.applicationId) return { error: "Discord is not available yet." };
-  const code = discordCode();
-  await prisma.discordCode.deleteMany({ where: { userId: user.id } });
-  await prisma.discordCode.create({
-    data: { userId: user.id, codeHash: hashToken(code), expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
-  });
-  return { code };
-}
-
 export async function discordUnlinkAction(_state: DiscordState): Promise<DiscordState> {
   const user = await requireUser();
-  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "" } });
+  await prisma.account.deleteMany({ where: { userId: user.id, providerId: "discord" } });
+  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "" } });
   revalidatePath("/account");
   return { notice: "disconnected" };
 }

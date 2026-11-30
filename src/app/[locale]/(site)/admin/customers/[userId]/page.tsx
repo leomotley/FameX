@@ -6,7 +6,7 @@ import { ImpersonateDialog } from "@/components/impersonate-dialog";
 import { IconButton } from "@/components/icon-button";
 import { customerOrderAction, removeRewardClaimAction, revokeSessionAction, setRewardDayAction, setUserAccessAction, updateCustomerAction } from "@/lib/actions/admin";
 import { BalanceAdjust } from "@/components/admin/balance-adjust";
-import { ConfirmSuspendButton } from "@/components/admin/confirm-access";
+import { ConfirmRoleButton, ConfirmSuspendButton } from "@/components/admin/confirm-access";
 import { CopyValue } from "@/components/admin/copy-value";
 import { FilterTabs } from "@/components/admin/filter-tabs";
 import { RefundButton } from "@/components/admin/refund-button";
@@ -19,6 +19,8 @@ import { catalogueCopy } from "@/lib/catalogue-name";
 import { bpsToPercent, formatDateTime, formatPence, formatShortDate } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
 import { prisma } from "@/lib/db";
+import { roleLabel } from "@/lib/roles";
+import { getRealUser } from "@/lib/session";
 import { placeFromIp } from "@/lib/session-log";
 import { statusLabel } from "@/lib/status";
 import { getTranslations } from "next-intl/server";
@@ -97,6 +99,9 @@ export default async function CustomerPage({
     prisma.order.aggregate({ where: { userId, status: { notIn: ["Refunded", "Failed", "Cancelled"] } }, _sum: { chargePence: true } }),
   ]);
   if (!user) notFound();
+  const viewer = await getRealUser();
+  const canManage = viewer?.role === "owner" && viewer.id !== user.id && user.role !== "owner";
+  const canRestrict = user.role === "customer" || (viewer?.role === "owner" && user.role === "admin");
   const signupPlace = await placeFromIp(user.signupIp || "");
   const twoFactorOn = Boolean(user.twoFactorEnabled);
   const twoFactorLocked = twoFactorRows.some((row) => row.lockedUntil && row.lockedUntil > new Date());
@@ -119,7 +124,7 @@ export default async function CustomerPage({
             <h1 className="h1">{user.name}</h1>
             <p className="mt-1 text-ink-muted">{user.email}</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <StatusPill>{user.role === "owner" ? "Owner" : "Customer"}</StatusPill>
+              <StatusPill>{roleLabel(user.role)}</StatusPill>
               <StatusPill tone={user.emailVerified ? "success" : "danger"}>{user.emailVerified ? "Verified" : "Unverified"}</StatusPill>
               <StatusPill>{twoFactorOn ? (twoFactorLocked ? "2FA locked" : "2FA on") : "2FA off"}</StatusPill>
               <StatusPill tone={suspended ? "danger" : "accent"}>{suspended ? "Suspended" : "Active"}</StatusPill>
@@ -130,16 +135,21 @@ export default async function CustomerPage({
           <a href="#adjust-balance" className="fx-btn fx-btn-primary">
             Adjust balance
           </a>
-          <ConfirmSuspendButton userId={user.id} banned={user.banned} />
-          <form action={setUserAccessAction}>
-            <input type="hidden" name="userId" value={user.id} />
-            <input type="hidden" name="field" value="disabled" />
-            <input type="hidden" name="value" value={user.disabled ? "0" : "1"} />
-            <IconButton label={user.disabled ? "Allow orders" : "Turn orders off"}>
-              {user.disabled ? <Package size={16} strokeWidth={1.5} /> : <PackageX size={16} strokeWidth={1.5} />}
-            </IconButton>
-          </form>
-          <ImpersonateDialog userId={user.id} name={user.name} label="View as user" confirm="View account" cancel="Cancel" returnTo={back} />
+          {canManage ? <ConfirmRoleButton userId={user.id} name={user.name} admin={user.role === "admin"} /> : null}
+          {canRestrict ? <ConfirmSuspendButton userId={user.id} banned={user.banned} /> : null}
+          {canRestrict ? (
+            <form action={setUserAccessAction}>
+              <input type="hidden" name="userId" value={user.id} />
+              <input type="hidden" name="field" value="disabled" />
+              <input type="hidden" name="value" value={user.disabled ? "0" : "1"} />
+              <IconButton label={user.disabled ? "Allow orders" : "Turn orders off"}>
+                {user.disabled ? <Package size={16} strokeWidth={1.5} /> : <PackageX size={16} strokeWidth={1.5} />}
+              </IconButton>
+            </form>
+          ) : null}
+          {user.role === "customer" ? (
+            <ImpersonateDialog userId={user.id} name={user.name} label="View as user" confirm="View account" cancel="Cancel" returnTo={back} />
+          ) : null}
         </div>
       </div>
 
@@ -168,7 +178,7 @@ export default async function CustomerPage({
         <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
           <div className="grid gap-4">
             <MetaCard title="Account">
-              <MetaRow label="Role" value={user.role === "owner" ? "Owner" : "Customer"} />
+              <MetaRow label="Role" value={roleLabel(user.role)} />
               <MetaRow
                 label="Email"
                 value={

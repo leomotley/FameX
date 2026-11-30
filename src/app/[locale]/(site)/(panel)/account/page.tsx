@@ -7,13 +7,19 @@ import { PageHead } from "@/components/page-head";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { CopyUrl } from "@/components/copy-url";
 import { DiscordConnect } from "@/components/discord-connect";
-import { AVATARS, ensureAvatar } from "@/lib/avatars";
+import { AVATARS, ensureAvatar, isAvatar } from "@/lib/avatars";
+import { discordOAuthEnabled } from "@/lib/auth";
+import { isStaff } from "@/lib/roles";
 import { discordConfig } from "@/lib/discord";
+import { discordAvatarUrl, discordProfileFromBot } from "@/lib/discord-profile";
+import { placeholderName } from "@/lib/email-key";
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { getRealUser, requireUser } from "@/lib/session";
 
 export default async function AccountPage() {
-  const user = await requireUser();
+  const [user, real] = await Promise.all([requireUser(), getRealUser()]);
+  const ownAccount = real?.id === user.id;
+  const staff = Boolean(ownAccount && real && isStaff(real.role));
   const headerStore = await headers();
   const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "localhost:3000";
   const proto = headerStore.get("x-forwarded-proto") ?? "http";
@@ -27,6 +33,25 @@ export default async function AccountPage() {
   ]);
   void account;
   const picture = await ensureAvatar(user.id, user.image);
+  let discordAvatar = user.discordAvatar;
+  let discordName = user.discordName;
+  let displayName = user.name;
+  if (user.discordId && !discordAvatar) {
+    const lookedUp = discord.token ? await discordProfileFromBot(user.discordId, discord.token).catch(() => null) : null;
+    discordAvatar = lookedUp?.avatarUrl || discordAvatarUrl(user.discordId, null);
+    if (lookedUp?.name) discordName = lookedUp.name;
+  }
+  if (discordName && discordName !== "Discord" && placeholderName(displayName, user.email)) displayName = discordName;
+  if ((user.discordId && !user.discordAvatar) || displayName !== user.name) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        ...(user.discordId && !user.discordAvatar ? { discordAvatar, ...(discordName ? { discordName } : {}) } : {}),
+        ...(displayName !== user.name ? { name: displayName } : {}),
+        ...(!picture || isAvatar(picture) ? { image: discordAvatar || picture } : {}),
+      },
+    });
+  }
   return (
     <section>
       <PageHead title={t("title")} balancePence={user.balancePence} />
@@ -34,9 +59,9 @@ export default async function AccountPage() {
       <div className="grid gap-4">
       <article className="flex items-center justify-between gap-4 rounded-[16px] border border-line bg-surface p-4">
         <span className="flex min-w-0 items-center gap-3">
-          <img src={picture} alt="" className="size-12 rounded-full" />
+          <img src={!picture || isAvatar(picture) ? discordAvatar || picture : picture} alt="" className="size-12 rounded-full" />
           <span className="min-w-0">
-            <span className="block truncate font-medium">{user.name}</span>
+            <span className="block truncate font-medium">{displayName}</span>
             <span className="block truncate text-sm text-ink-muted">{user.email}</span>
           </span>
         </span>
@@ -49,7 +74,7 @@ export default async function AccountPage() {
       </article>
       <article className="rounded-[16px] border border-line bg-surface p-5">
         <h2 className="text-sm font-medium">Picture</h2>
-        <AvatarPicker current={picture} avatars={AVATARS} />
+        <AvatarPicker current={!picture || isAvatar(picture) ? discordAvatar || picture : picture} avatars={AVATARS} />
       </article>
       <article className="rounded-[16px] border border-line bg-surface p-5">
         <h2 className="text-sm font-medium">{t("password")}</h2>
@@ -60,10 +85,11 @@ export default async function AccountPage() {
             errors={{ credentials: errors("credentials"), invalid: errors("invalid") }}
           />
         </div>
-        {discord.applicationId && discord.publicKey ? (
+        {discordOAuthEnabled() ? (
           <div className="mt-8">
             <h2 className="text-sm font-medium">Discord</h2>
-            <DiscordConnect linkedName={user.discordName} />
+            <p className="mt-1 text-sm text-ink-muted">Connect Discord to sign in faster and use FameX commands in Discord. A verified Discord email is saved on this account.</p>
+            <DiscordConnect linkedName={discordName} avatarUrl={discordAvatar} oauthEnabled />
           </div>
         ) : null}
       </article>
@@ -82,14 +108,18 @@ export default async function AccountPage() {
             <ApiKeyForm label={key ? t("replaceKey") : t("createKey")} once={t("keyOnce")} />
           </div>
         </article>
-        <article className="rounded-[16px] border border-line bg-surface p-5">
+        <article id="security" className="scroll-mt-6 rounded-[16px] border border-line bg-surface p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-medium">{t("twoFactor")}</h2>
             <span className="text-xs text-ink-muted">{user.twoFactorEnabled ? "On" : "Off"}</span>
           </div>
+          {staff && !user.twoFactorEnabled ? (
+            <p className="mt-2 text-sm text-ink-muted">Admin accounts need two-factor authentication before the admin panel opens. Set a password first if you sign in with Discord only.</p>
+          ) : null}
           <div className="mt-4">
             <TwoFactorForm
               enabled={Boolean(user.twoFactorEnabled)}
+              required={staff && Boolean(user.twoFactorEnabled)}
               labels={{
                 password: t("current"),
                 turnOn: t("turnOn"),

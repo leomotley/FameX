@@ -6,7 +6,7 @@ import { getSettings } from "@/lib/settings";
 
 export const metadata = {
   title: "Terms",
-  description: "The contract for using FameX, including orders, prices, and the law that applies in the UK, the EEA, and the United States.",
+  description: "The contract for using FameX, including orders, platform risk, liability, and what happens if the business is sold or closed.",
 };
 
 export default async function TermsPage() {
@@ -16,10 +16,10 @@ export default async function TermsPage() {
     : "Questions about these terms: open a ticket from your account.";
   return (
     <PublicFrame>
-      <article className="mx-auto max-w-3xl px-4 py-12">
+      <section className="fx-frame px-6 py-12 md:py-16">
         <h1 className="h1">{t("terms")}</h1>
         <PolicyBody sections={terms} contact={contact} />
-      </article>
+      </section>
     </PublicFrame>
   );
 }

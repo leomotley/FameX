@@ -1,20 +1,21 @@
 import "server-only";
-import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { formatCount, formatPence } from "./format";
-import { hashToken } from "./oauth";
 import { chargeForQuantity, listRatePence } from "./money";
 import { isHttpLink, orderKind } from "./order-kind";
 import { placeOrder } from "./orders";
 import { claimReward } from "./rewards";
 import { catalogueCopy, featuredService, featuredServiceIds } from "./catalogue-name";
 import { recentLinks } from "./services";
+import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
 import { prisma } from "./db";
 
 const EPHEMERAL = 1 << 6;
 
-type DiscordUser = { id: string; username: string };
+type DiscordUser = { id: string; username: string; global_name?: string | null; avatar?: string | null };
 type Option = { name: string; type?: number; value?: string | number; focused?: boolean; options?: Option[] };
 type Interaction = {
   type: number;
@@ -60,7 +61,7 @@ export function verifyDiscordRequest(body: string, signature: string | null, tim
 export function discordCommands() {
   const install = { integration_types: [0, 1], contexts: [0, 1, 2], dm_permission: true };
   return [
-    { name: "connect", description: "Connect this Discord account to FameX", ...install, options: [{ name: "code", description: "Code from the Connect link", type: 3, required: true }] },
+    { name: "connect", description: "How to connect this Discord account to FameX", ...install },
     { name: "disconnect", description: "Disconnect this Discord account from FameX", ...install },
     { name: "balance", description: "Show your FameX balance", ...install },
     { name: "services", description: "Search FameX services", ...install, options: [{ name: "query", description: "Name to search for", type: 3, required: false }] },
@@ -76,6 +77,16 @@ export function discordCommands() {
     },
     { name: "orders", description: "Show your latest FameX orders", ...install },
     { name: "daily", description: "Claim today's FameX reward", ...install },
+    {
+      name: "ticket",
+      description: "Open a FameX support ticket",
+      ...install,
+      options: [
+        { name: "subject", description: "Short subject", type: 3, required: true, max_length: 120 },
+        { name: "message", description: "What you need help with", type: 3, required: true, max_length: 2000 },
+      ],
+    },
+    { name: "tickets", description: "Show your latest FameX tickets", ...install },
   ];
 }
 
@@ -101,13 +112,15 @@ export async function handleDiscordInteraction(interaction: Interaction, origin:
   if (interaction.type === 3) return component(interaction, actor);
   if (interaction.type !== 2) return message("FameX does not recognise that action.");
   const name = interaction.data?.name;
-  if (name === "connect") return connect(actor, String(option(interaction, "code") ?? ""), origin);
+  if (name === "connect") return connectPrompt(origin);
   if (name === "disconnect") return disconnect(actor);
   if (name === "balance") return balance(actor, origin);
   if (name === "services") return services(actor, String(option(interaction, "query") ?? ""), origin);
   if (name === "order") return startOrder(interaction, actor, origin);
   if (name === "orders") return orders(actor, origin);
   if (name === "daily") return daily(actor, origin);
+  if (name === "ticket") return openTicket(actor, String(option(interaction, "subject") ?? ""), String(option(interaction, "message") ?? ""), origin);
+  if (name === "tickets") return listTickets(actor, origin);
   return message("FameX does not recognise that command.");
 }
 
@@ -134,8 +147,8 @@ async function linkedUser(discordId: string) {
   return prisma.user.findUnique({ where: { discordId } });
 }
 
-function connectPrompt(origin: string, content = "Connect this Discord account to use FameX here.") {
-  const url = origin.startsWith("https://") ? `${origin}/discord` : "";
+function connectPrompt(origin: string, content = "Connect Discord from your FameX account, then you can use commands here.") {
+  const url = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin) || /^http:\/\/localhost(?::\d+)?$/i.test(origin) ? `${origin}/account` : "";
   return {
     type: 4,
     data: {
@@ -146,20 +159,11 @@ function connectPrompt(origin: string, content = "Connect this Discord account t
   };
 }
 
-async function connect(actor: DiscordUser, code: string, origin: string) {
-  const row = await prisma.discordCode.findUnique({ where: { codeHash: hashToken(code.trim().toUpperCase()) } });
-  if (!row || row.expiresAt.getTime() < Date.now()) return connectPrompt(origin, "That code has expired. Open Connect to generate a new one.");
-  const taken = await prisma.user.findUnique({ where: { discordId: actor.id } });
-  if (taken && taken.id !== row.userId) return message("This Discord account is already connected to another FameX account.");
-  await prisma.user.update({ where: { id: row.userId }, data: { discordId: actor.id, discordName: actor.username } });
-  await prisma.discordCode.deleteMany({ where: { userId: row.userId } });
-  return embedMessage("Connected", `${actor.username} can now use /balance, /services, /order, and /orders.`);
-}
-
 async function disconnect(actor: DiscordUser) {
   const user = await linkedUser(actor.id);
   if (!user) return message("This Discord account is not connected.");
-  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "" } });
+  await prisma.account.deleteMany({ where: { userId: user.id, providerId: "discord" } });
+  await prisma.user.update({ where: { id: user.id }, data: { discordId: null, discordName: "", discordAvatar: "" } });
   return message("Disconnected. Your FameX account is unchanged.");
 }
 
@@ -400,6 +404,37 @@ async function loadService(id: string, discountBps: number) {
   };
 }
 
-export function discordCode() {
-  return randomBytes(4).toString("hex").slice(0, 8).toUpperCase();
+async function openTicket(actor: DiscordUser, subjectRaw: string, bodyRaw: string, origin: string) {
+  const user = await linkedUser(actor.id);
+  if (!user) return connectPrompt(origin);
+  if (user.banned) return message("This FameX account is closed.");
+  const subject = subjectRaw.trim().slice(0, 120);
+  const body = bodyRaw.trim().slice(0, 2000);
+  if (subject.length < 3 || body.length < 2) return message("Add a subject and a message.");
+  if (!rateLimit(`ticket:${user.id}`, 5, 60 * 60_000).ok) return message("Too many tickets. Try again later.");
+  const ticket = await prisma.ticket.create({
+    data: {
+      userId: user.id,
+      subject,
+      messages: { create: { authorId: user.id, body } },
+    },
+  });
+  revalidatePath("/support");
+  revalidatePath("/admin/tickets");
+  return embedMessage("Ticket opened", `${subject}\n\nWe will reply in your FameX account. Ticket ${ticket.id}.`);
+}
+
+async function listTickets(actor: DiscordUser, origin: string) {
+  const user = await linkedUser(actor.id);
+  if (!user) return connectPrompt(origin);
+  if (user.banned) return message("This FameX account is closed.");
+  const tickets = await prisma.ticket.findMany({
+    where: { userId: user.id },
+    orderBy: { updatedAt: "desc" },
+    take: 8,
+    select: { subject: true, status: true, updatedAt: true },
+  });
+  if (!tickets.length) return message("You have no tickets yet. Use /ticket to open one.");
+  const lines = tickets.map((ticket) => `${ticket.status} · ${ticket.subject}`).join("\n");
+  return embedMessage("Your tickets", lines);
 }

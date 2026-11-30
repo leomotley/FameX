@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "./auth";
 import { prisma } from "./db";
+import { isStaff } from "./roles";
 
 const VIEW_COOKIE = "fx_view";
 
@@ -9,16 +10,17 @@ export async function getRealUser() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
-  if (!user || user.banned) return null;
+  if (!user || user.banned || user.disabled) return null;
   return user;
 }
 
 async function viewedUser(real: { id: string; role: string }) {
-  if (real.role !== "owner") return null;
+  if (!isStaff(real.role)) return null;
   const id = (await cookies()).get(VIEW_COOKIE)?.value;
   if (!id || id === real.id) return null;
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target || target.banned) return null;
+  if (target.role !== "customer" && real.role !== "owner") return null;
   return target;
 }
 
@@ -47,9 +49,16 @@ export async function requireUser() {
   return user;
 }
 
-export async function requireOwner() {
+export async function requireStaff() {
   const real = await getRealUser();
   if (!real) redirect("/sign-in");
-  if (real.role !== "owner" || (await viewedUser(real))) redirect("/dashboard");
+  if (!isStaff(real.role) || (await viewedUser(real))) redirect("/dashboard");
+  if (!real.twoFactorEnabled) redirect("/account");
+  return real;
+}
+
+export async function requireOwner() {
+  const real = await requireStaff();
+  if (real.role !== "owner") redirect("/admin");
   return real;
 }

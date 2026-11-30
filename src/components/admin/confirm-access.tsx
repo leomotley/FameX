@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, X } from "lucide-react";
-import { setUserAccessAction } from "@/lib/actions/admin";
+import { Ban, Shield, X } from "lucide-react";
+import { setUserAccessAction, setUserRoleAction } from "@/lib/actions/admin";
 
 export function ConfirmSuspendButton({
   userId,
@@ -50,6 +50,56 @@ export function ConfirmSuspendButton({
                 <input type="hidden" name="value" value="1" />
                 <button className="fx-btn fx-btn-danger" type="submit">
                   Suspend
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+export function ConfirmRoleButton({
+  userId,
+  name,
+  admin,
+}: {
+  userId: string;
+  name: string;
+  admin: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const title = admin ? `Remove admin from ${name}?` : `Make ${name} an admin?`;
+  const body = admin
+    ? "They will go back to a customer account and lose the admin panel."
+    : "They will be able to manage orders, customers, payments, and support. They cannot change roles or site settings.";
+
+  return (
+    <>
+      <button type="button" className="fx-btn fx-btn-outline" onClick={() => setOpen(true)}>
+        <Shield size={16} strokeWidth={1.5} />
+        {admin ? "Remove admin" : "Make admin"}
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4 backdrop-blur-md">
+          <div className="grid w-[min(24rem,100%)] gap-3 rounded-[16px] border border-line bg-bg p-5" role="dialog" aria-modal="true">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="h3">{title}</h2>
+              <button type="button" className="fx-icon-btn" aria-label="Close" onClick={() => setOpen(false)}>
+                <X size={16} strokeWidth={1.5} />
+              </button>
+            </div>
+            <p className="text-sm text-ink-muted">{body}</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="fx-btn fx-btn-outline" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+              <form action={setUserRoleAction}>
+                <input type="hidden" name="userId" value={userId} />
+                <input type="hidden" name="role" value={admin ? "customer" : "admin"} />
+                <button className={admin ? "fx-btn fx-btn-danger" : "fx-btn fx-btn-primary"} type="submit">
+                  {admin ? "Remove admin" : "Make admin"}
                 </button>
               </form>
             </div>

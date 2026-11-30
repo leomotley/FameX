@@ -16,10 +16,10 @@ export default async function CookiesPage() {
     : "Questions about cookies: open a ticket from your account.";
   return (
     <PublicFrame>
-      <article className="mx-auto max-w-3xl px-4 py-12">
+      <section className="fx-frame px-6 py-12 md:py-16">
         <h1 className="h1">{t("cookies")}</h1>
         <PolicyBody sections={cookiePolicy} contact={contact} />
-      </article>
+      </section>
     </PublicFrame>
   );
 }

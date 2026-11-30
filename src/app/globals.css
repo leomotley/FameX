@@ -57,7 +57,7 @@ main,
   max-width: 100%;
 }
 
-#content :where(section, form, article, aside, .grid) {
+#content :where(section, form, article, aside, .grid):not(.fx-frame) {
   min-width: 0;
   max-width: 100%;
 }
@@ -375,6 +375,7 @@ button[aria-pressed="true"] {
 
 #content section.fx-frame,
 #content div.fx-frame,
+#content article.fx-frame,
 header .fx-frame,
 footer .fx-frame {
   box-sizing: border-box;

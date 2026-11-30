@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { placeOrder, requestCancel, requestRefill, type OrderInput } from "../orders";
+import { isStaff } from "../roles";
 import { requireUser } from "../session";
 import { prisma } from "../db";
 import { chargeForQuantity, listRatePence } from "../money";
@@ -53,7 +54,7 @@ export async function placeOrderAction(_state: OrderState, formData: FormData): 
 export async function refillAction(number: number) {
   const user = await requireUser();
   try {
-    await requestRefill(user.id, number, user.role === "owner");
+    await requestRefill(user.id, number, isStaff(user.role));
     revalidatePath("/orders");
   } catch {
     return;
@@ -62,7 +63,7 @@ export async function refillAction(number: number) {
 
 export async function cancelAction(number: number) {
   const user = await requireUser();
-  const result = await requestCancel(user.id, number, user.role === "owner").catch(() => ({ ok: false as const }));
+  const result = await requestCancel(user.id, number, isStaff(user.role)).catch(() => ({ ok: false as const }));
   revalidatePath("/orders");
   revalidatePath("/dashboard");
   revalidatePath("/admin/orders");

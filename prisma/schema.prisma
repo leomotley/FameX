@@ -28,6 +28,7 @@ model User {
   disabled         Boolean   @default(false)
   discordId        String?   @unique
   discordName      String    @default("")
+  discordAvatar    String    @default("")
   sessions         Session[]
   accounts         Account[]
   twoFactors       TwoFactor[]
@@ -77,6 +78,7 @@ model Account {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  @@unique([providerId, accountId])
   @@index([userId])
 }
 

@@ -5,6 +5,7 @@ import { ReplyForm } from "@/components/ticket-form";
 import { ensureAvatar } from "@/lib/avatars";
 import { formatDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
+import { isStaff } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 
 export async function TicketThread({ ticketId }: { ticketId: string }) {
@@ -13,7 +14,7 @@ export async function TicketThread({ ticketId }: { ticketId: string }) {
     where: { id: ticketId },
     include: { messages: { orderBy: { createdAt: "asc" } }, user: true },
   });
-  if (!ticket || (ticket.userId !== user.id && user.role !== "owner")) notFound();
+  if (!ticket || (ticket.userId !== user.id && !isStaff(user.role))) notFound();
   const authors = await prisma.user.findMany({
     where: { id: { in: [...new Set(ticket.messages.map((message) => message.authorId))] } },
     select: { id: true, name: true, image: true },

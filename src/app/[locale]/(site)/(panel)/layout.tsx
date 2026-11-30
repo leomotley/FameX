@@ -9,12 +9,13 @@ import { ensureAvatar } from "@/lib/avatars";
 import { ensureWelcome, rewardState } from "@/lib/rewards";
 import { MaintenanceNotice } from "@/components/maintenance";
 import { TopUpProvider } from "@/components/top-up";
+import { isStaff } from "@/lib/roles";
 import { impersonation, requireUser } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const [user, viewing, settings] = await Promise.all([requireUser(), impersonation(), getSettings()]);
-  const closed = settings.maintenance && user.role !== "owner";
+  const closed = settings.maintenance && !isStaff(user.role);
   const image = await ensureAvatar(user.id, user.image);
   const [welcome, reward, finished] = await Promise.all([
     ensureWelcome(user.id),
@@ -62,7 +63,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           }))}
         />
         {viewing ? <ImpersonationBar name={viewing.target.name} /> : null}
-        {!closed && !settings.ordersOpen && user.role !== "owner" ? <p className="mb-6 text-sm text-ink-muted">Ordering is paused.</p> : null}
+        {!closed && !settings.ordersOpen && !isStaff(user.role) ? <p className="mb-6 text-sm text-ink-muted">Ordering is paused.</p> : null}
         <TopUpProvider
           balancePence={user.balancePence}
           methods={methods.map((method) => ({ id: method.id, name: method.name, instructions: method.instructions, provider: method.provider, minPence: method.minPence, maxPence: method.maxPence, feeFixedPence: method.feeFixedPence, feeVariableBps: method.feeVariableBps }))}

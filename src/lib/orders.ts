@@ -1,5 +1,6 @@
 import type { Prisma, Service } from "@prisma/client";
 import { featuredService } from "./catalogue-name";
+import { isStaff } from "./roles";
 import { prisma } from "./db";
 import { chargeForQuantity, estimateProviderCents, listRatePence, usdCentsToGbpPence, usdStringToCents } from "./money";
 import { DELAY_MINUTES, isExpiry, isHttpLink, linesOf, orderKind } from "./order-kind";
@@ -170,8 +171,8 @@ export async function placeOrder(input: OrderInput): Promise<OrderResult> {
   ]);
 
   if (!service || !service.enabled || !service.available || !user || user.banned || user.disabled) return { ok: false, error: "unavailable" };
-  if (user.role !== "owner" && !featuredService(service.providerServiceId)) return { ok: false, error: "unavailable" };
-  if (user.role !== "owner" && (settings.maintenance || !settings.ordersOpen)) return { ok: false, error: "paused" };
+  if (!isStaff(user.role) && !featuredService(service.providerServiceId)) return { ok: false, error: "unavailable" };
+  if (!isStaff(user.role) && (settings.maintenance || !settings.ordersOpen)) return { ok: false, error: "paused" };
   const checked = validated(service, input);
   if (!checked) {
     const kind = orderKind(service.providerType);

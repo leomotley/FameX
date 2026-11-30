@@ -8,8 +8,10 @@ import { discordConfig } from "@/lib/discord";
 import { bpsToPercent, formatFx } from "@/lib/format";
 import { rewardLadder } from "@/lib/rewards";
 import { getSettings } from "@/lib/settings";
+import { requireOwner } from "@/lib/session";
 
 export default async function SettingsPage() {
+  await requireOwner();
   const headerStore = await headers();
   const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "localhost:3000";
   const proto = headerStore.get("x-forwarded-proto") ?? "http";

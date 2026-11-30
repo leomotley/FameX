@@ -8,6 +8,7 @@ import { closeTicketAction, reopenTicketAction } from "@/lib/actions/support";
 import { avatarFor, ensureAvatar } from "@/lib/avatars";
 import { formatShortDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
+import { isStaff } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 
 function ticketTone(status: string): "neutral" | "success" | "danger" | "warn" | "accent" {
@@ -19,7 +20,7 @@ function ticketTone(status: string): "neutral" | "success" | "danger" | "warn" |
 
 export default async function AdminTicketPage({ params }: { params: Promise<{ ticketId: string }> }) {
   const user = await requireUser();
-  if (user.role !== "owner") notFound();
+  if (!isStaff(user.role)) notFound();
   const { ticketId } = await params;
   const ticket = await prisma.ticket.findUnique({
     where: { id: ticketId },

@@ -10,12 +10,13 @@ import { requestCancel, requestRefill, syncOrders } from "../orders";
 import { testPaypalCredentials } from "../paypal";
 import { removeRewardClaim, setNextRewardDay } from "../rewards";
 import { syncServices } from "../services";
-import { getRealUser, requireOwner } from "../session";
+import { isStaff } from "../roles";
+import { getRealUser, requireOwner, requireStaff } from "../session";
 
 export type AdminState = { error?: string; notice?: string };
 
 export async function syncServicesAction() {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   try {
     const count = await syncServices();
     await audit(owner.id, "services.sync", "services", String(count));
@@ -27,7 +28,7 @@ export async function syncServicesAction() {
 }
 
 export async function updateServiceAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim().slice(0, 500);
@@ -64,7 +65,7 @@ export async function updateServiceAction(formData: FormData) {
 }
 
 export async function renameCategoryAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const providerName = String(formData.get("providerName") ?? "").trim();
   const displayName = String(formData.get("displayName") ?? "").trim();
   if (!providerName || !displayName) return;
@@ -78,7 +79,7 @@ export async function renameCategoryAction(formData: FormData) {
 }
 
 export async function refundOrderAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const order = await prisma.order.findUnique({ where: { id } });
   const reason = String(formData.get("reason") ?? "").trim();
@@ -111,7 +112,7 @@ function adminReturn(value: string) {
 }
 
 export async function customerOrderAction(formData: FormData) {
-  await requireOwner();
+  await requireStaff();
   const id = String(formData.get("id") ?? "");
   const intent = String(formData.get("intent") ?? "");
   const order = await prisma.order.findUnique({ where: { id }, include: { service: true } });
@@ -129,7 +130,7 @@ export async function customerOrderAction(formData: FormData) {
 }
 
 export async function setServiceEnabledAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const enabled = String(formData.get("enabled") ?? "") === "1";
   await prisma.service.update({ where: { id }, data: { enabled } });
@@ -139,20 +140,22 @@ export async function setServiceEnabledAction(formData: FormData) {
 }
 
 export async function refreshOrdersAction() {
-  await requireOwner();
+  await requireStaff();
   await syncOrders({});
   revalidatePath("/admin/orders");
   revalidatePath("/orders");
 }
 
 export async function adjustBalanceAction(_state: { ok?: boolean } | null, formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
   const raw = String(formData.get("amount") ?? "").trim();
   const negative = raw.startsWith("-");
   const amount = parsePoundsToPence(raw.replace("-", ""));
-  if (!reason || reason.length > 240 || amount == null || amount === 0) return { ok: false };
+  if (!reason || reason.length > 240 || amount == null || amount === 0 || !userId) return { ok: false };
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!target || (target.role !== "customer" && owner.role !== "owner") || (target.role === "owner" && userId !== owner.id)) return { ok: false };
   const delta = negative ? -amount : amount;
   const updated = await prisma.user.updateMany({
     where: { id: userId, ...(delta < 0 ? { balancePence: { gte: amount } } : {}) },
@@ -169,7 +172,7 @@ export async function adjustBalanceAction(_state: { ok?: boolean } | null, formD
 }
 
 export async function removeRewardClaimAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const claim = await prisma.rewardClaim.findUnique({ where: { id } });
   if (!claim) return;
@@ -180,7 +183,7 @@ export async function removeRewardClaimAction(formData: FormData) {
 }
 
 export async function setRewardDayAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
   const day = Number(formData.get("day") ?? "");
   await setNextRewardDay(userId, day);
@@ -190,10 +193,10 @@ export async function setRewardDayAction(formData: FormData) {
 }
 
 export async function impersonateAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
   const target = await prisma.user.findUnique({ where: { id: userId } });
-  if (!target || target.banned || target.id === owner.id) return;
+  if (!target || target.banned || target.id === owner.id || isStaff(target.role)) return;
   const jar = await cookies();
   const back = adminReturn(String(formData.get("return") ?? "")) || `/admin/customers/${target.id}`;
   jar.set("fx_view", target.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
@@ -204,7 +207,7 @@ export async function impersonateAction(formData: FormData) {
 
 export async function stopImpersonatingAction() {
   const real = await getRealUser();
-  if (!real || real.role !== "owner") redirect("/sign-in");
+  if (!real || !isStaff(real.role)) redirect("/sign-in");
   const jar = await cookies();
   const back = adminReturn(jar.get("fx_return")?.value ?? "") || "/admin/customers";
   jar.delete("fx_view");
@@ -213,7 +216,7 @@ export async function stopImpersonatingAction() {
 }
 
 export async function setUserAccessAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const field = String(formData.get("field") ?? "");
   const value = String(formData.get("value") ?? "") === "1";
   if (field !== "banned" && field !== "disabled") return;
@@ -221,29 +224,49 @@ export async function setUserAccessAction(formData: FormData) {
     .map((item) => String(item ?? ""))
     .filter((id) => id && id !== owner.id);
   if (ids.length === 0) return;
-  await prisma.user.updateMany({ where: { id: { in: ids } }, data: { [field]: value } });
-  for (const userId of ids) {
+  const targets = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true } });
+  const allowed = targets
+    .filter((target) => target.role === "customer" || (owner.role === "owner" && target.role === "admin"))
+    .map((target) => target.id);
+  if (allowed.length === 0) return;
+  await prisma.user.updateMany({ where: { id: { in: allowed } }, data: { [field]: value } });
+  for (const userId of allowed) {
     await audit(owner.id, value ? `user.${field}` : `user.un${field}`, userId);
     revalidatePath(`/admin/customers/${userId}`);
   }
   revalidatePath("/admin/customers");
 }
 
-export async function revokeSessionAction(formData: FormData) {
+export async function setUserRoleAction(formData: FormData) {
   const owner = await requireOwner();
+  const userId = String(formData.get("userId") ?? "");
+  const role = String(formData.get("role") ?? "");
+  if ((role !== "admin" && role !== "customer") || !userId || userId === owner.id) return;
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!target || target.role === "owner") return;
+  await prisma.user.update({ where: { id: userId }, data: { role } });
+  await audit(owner.id, role === "admin" ? "user.admin" : "user.customer", userId);
+  revalidatePath("/admin/customers");
+  revalidatePath(`/admin/customers/${userId}`);
+}
+
+export async function revokeSessionAction(formData: FormData) {
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
-  const session = await prisma.session.findUnique({ where: { id } });
-  if (!session) return;
+  const session = await prisma.session.findUnique({ where: { id }, include: { user: { select: { role: true } } } });
+  if (!session || session.user.role === "owner" || (owner.role !== "owner" && session.user.role !== "customer")) return;
   await prisma.session.delete({ where: { id } });
   await audit(owner.id, "session.revoke", session.userId, id);
   revalidatePath(`/admin/customers/${session.userId}`);
 }
 
 export async function updateCustomerAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const userId = String(formData.get("userId") ?? "");
   const discount = parsePercentToBps(String(formData.get("discount") ?? "0"), 90);
-  if (discount == null) return;
+  if (discount == null || !userId || userId === owner.id) return;
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!target || target.role === "owner" || (owner.role !== "owner" && target.role !== "customer")) return;
   const banned = formData.has("banned") ? formData.get("banned") === "on" : undefined;
   await prisma.user.update({ where: { id: userId }, data: { discountBps: discount, ...(banned === undefined ? {} : { banned }) } });
   await audit(owner.id, banned ? "user.ban" : "user.update", userId, String(discount));
@@ -251,7 +274,7 @@ export async function updateCustomerAction(formData: FormData) {
 }
 
 export async function savePaymentMethodAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const instructions = String(formData.get("instructions") ?? "").trim();
@@ -293,7 +316,7 @@ export async function savePaymentMethodAction(formData: FormData) {
 }
 
 export async function testPaypalAction(_state: { error?: string; notice?: string }, formData: FormData): Promise<{ error?: string; notice?: string }> {
-  await requireOwner();
+  await requireStaff();
   const id = String(formData.get("id") ?? "");
   const method = id ? await prisma.paymentMethod.findUnique({ where: { id } }) : null;
   const clientId = String(formData.get("clientId") ?? method?.clientId ?? "").trim();
@@ -306,7 +329,7 @@ export async function testPaypalAction(_state: { error?: string; notice?: string
 }
 
 export async function setPaymentMethodEnabledAction(formData: FormData) {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const enabled = formData.get("enabled") === "1";
   const method = await prisma.paymentMethod.findUnique({ where: { id } });
@@ -319,7 +342,7 @@ export async function setPaymentMethodEnabledAction(formData: FormData) {
 }
 
 export async function deletePaymentMethodAction(_state: { error?: string }, formData: FormData): Promise<{ error?: string }> {
-  const owner = await requireOwner();
+  const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const method = await prisma.paymentMethod.findUnique({ where: { id } });
   if (!method) return {};

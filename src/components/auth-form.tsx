@@ -50,8 +50,15 @@ export function AuthForm({
   useFormTone(state.error);
   const invalid = Boolean(state.error);
   return (
-    <form action={formAction} className="grid gap-4">
+    <form action={formAction} className="relative grid gap-4">
       {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
+      {/* Honeypot — leave empty. Hidden from assistive tech and sighted users. */}
+      <div className="absolute -left-[9999px] h-0 w-0 overflow-hidden" aria-hidden="true">
+        <label>
+          Company website
+          <input type="text" name="company_website" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
       {fields.includes("name") ? (
         <Field label={labels.name}>
           <TextInput name="name" autoComplete="name" required invalid={state.error === "invalid"} aria-invalid={state.error === "invalid"} />
