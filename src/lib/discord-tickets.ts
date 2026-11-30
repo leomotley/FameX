@@ -159,8 +159,24 @@ function closeButton() {
   return { type: 1, components: [{ type: 2, style: 4, label: "Close", custom_id: "fx-close", emoji: { name: "🔒" } }] };
 }
 
-function reopenButton() {
-  return { type: 1, components: [{ type: 2, style: 3, label: "Reopen", custom_id: "fx-reopen" }] };
+function staffControls() {
+  return {
+    embeds: [{ title: "Support team ticket controls", color: 0x2b2d31 }],
+    components: [
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 2, label: "Transcript", custom_id: "fx-transcript", emoji: { name: "📄" } },
+          { type: 2, style: 2, label: "Open", custom_id: "fx-reopen", emoji: { name: "🔓" } },
+          { type: 2, style: 4, label: "Delete", custom_id: "fx-delete", emoji: { name: "⛔" } },
+        ],
+      },
+    ],
+  };
+}
+
+export function isDiscordStaff(roleIds: string[]) {
+  return roleIds.some((id) => STAFF_ROLE_IDS.includes(id));
 }
 
 async function botToken() {
@@ -260,7 +276,7 @@ export async function openDiscordTicket(input: { userId?: string | null; discord
     embeds: [
       {
         title: `Ticket #${digits}`,
-        description: `Support will be with you shortly.\n\n${accountLine}`,
+        description: `Support will be with you shortly.\n\n${accountLine}\n\nClose asks for confirmation, then this channel is hidden from you. Staff can still open it.`,
         color: 0xc6ff3d,
         fields: [
           { name: "Topic", value: subject.slice(0, 1024) },
@@ -303,62 +319,112 @@ export async function mirrorTicketMessage(ticketId: string, messageId: string, a
   }
 }
 
-export async function setDiscordTicketLock(channelId: string, locked: boolean) {
-  const token = (await prisma.setting.findUnique({ where: { id: "default" }, select: { discordBotToken: true } }))?.discordBotToken.trim() || "";
-  if (!token) return;
-  const channel = await fetch(`https://discord.com/api/v10/channels/${channelId}`, { headers: { Authorization: `Bot ${token}` } }).then((response) =>
-    response.ok ? (response.json() as Promise<{ permission_overwrites?: { id: string; type: number; allow?: string; deny?: string }[]; name?: string }>) : null,
-  );
-  if (!channel?.permission_overwrites) return;
-  const overwrites = channel.permission_overwrites.map((overwrite) => {
-    if (overwrite.type !== 1 || STAFF_ROLE_IDS.includes(overwrite.id)) return overwrite;
-    const deny = BigInt(overwrite.deny || "0");
-    const allow = BigInt(overwrite.allow || "0");
-    return {
-      ...overwrite,
-      allow: String(locked ? allow & ~BigInt(SEND) : allow | BigInt(SEND)),
-      deny: String(locked ? deny | BigInt(SEND) : deny & ~BigInt(SEND)),
-    };
-  });
-  const digits = channel.name?.match(/(\d+)$/)?.[1];
-  const name = digits ? `${locked ? "closed" : "ticket"}-${digits}` : locked ? `closed-${(channel.name ?? "ticket").replace(/^closed-/, "")}` : (channel.name ?? "ticket").replace(/^closed-/, "");
+type ChannelOverwrite = { id: string; type: number; allow?: string; deny?: string };
+
+async function channelRecord(token: string, channelId: string) {
+  const response = await fetch(`https://discord.com/api/v10/channels/${channelId}`, { headers: { Authorization: `Bot ${token}` } });
+  if (!response.ok) return null;
+  return response.json() as Promise<{ permission_overwrites?: ChannelOverwrite[]; name?: string }>;
+}
+
+function namedTicket(current: string | undefined, closed: boolean) {
+  const digits = current?.match(/(\d+)$/)?.[1];
+  if (digits) return `${closed ? "closed" : "ticket"}-${digits}`;
+  const base = (current ?? "ticket").replace(/^closed-/, "");
+  return (closed ? `closed-${base}` : base).slice(0, 100);
+}
+
+async function patchChannel(token: string, channelId: string, body: unknown) {
   await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
     method: "PATCH",
     headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ permission_overwrites: overwrites, name: name.slice(0, 100) }),
+    body: JSON.stringify(body),
   });
 }
 
-export async function closeDiscordTicket(channelId: string, actorId: string) {
-  const ticket = await prisma.ticket.findUnique({ where: { discordChannelId: channelId } });
+export async function closeDiscordTicket(channelId: string, actorId: string, announce = true) {
+  const token = await botToken();
+  if (!token) return "Tickets are not available right now.";
+  const ticket = await prisma.ticket.findUnique({
+    where: { discordChannelId: channelId },
+    select: { id: true, status: true, user: { select: { discordId: true } } },
+  });
   if (ticket?.status === "closed") return "That ticket is already closed.";
+  const channel = await channelRecord(token, channelId);
+  if (!channel?.permission_overwrites) return "This channel could not be updated.";
+  const openerId = ticket?.user.discordId || "";
+  const overwrites = channel.permission_overwrites.filter((overwrite) => !(overwrite.type === 1 && openerId && overwrite.id === openerId));
+  if (openerId) overwrites.push({ id: openerId, type: 1, deny: String(VIEW) });
+  await patchChannel(token, channelId, { permission_overwrites: overwrites, name: namedTicket(channel.name, true) });
   if (ticket) await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "closed" } });
-  await setDiscordTicketLock(channelId, true);
-  await discordBotPost(
-    channelId,
-    {
-      content: /^\d{17,20}$/.test(actorId) ? `<@${actorId}> closed this ticket.` : "Closed from the FameX website.",
-      embeds: [{ title: "Ticket closed", description: "The channel stays so the conversation is kept. Anyone here can reopen it.", color: 0xc6ff3d }],
-      components: [reopenButton()],
-    },
-    { users: [actorId] },
-  );
+  if (announce) {
+    const who = /^\d{17,20}$/.test(actorId) ? `<@${actorId}>` : "the website";
+    await discordBotPost(channelId, { content: `Ticket Closed by ${who}` }, /^\d{17,20}$/.test(actorId) ? { users: [actorId] } : {});
+  }
+  await discordBotPost(channelId, staffControls());
   return "";
 }
 
 export async function reopenDiscordTicket(channelId: string, actorId: string) {
-  const ticket = await prisma.ticket.findUnique({ where: { discordChannelId: channelId } });
+  const token = await botToken();
+  if (!token) return "Tickets are not available right now.";
+  const ticket = await prisma.ticket.findUnique({
+    where: { discordChannelId: channelId },
+    select: { id: true, user: { select: { discordId: true } } },
+  });
+  const channel = await channelRecord(token, channelId);
+  if (!channel?.permission_overwrites) return "This channel could not be updated.";
+  const openerId = ticket?.user.discordId || "";
+  const overwrites = channel.permission_overwrites.filter((overwrite) => !(overwrite.type === 1 && openerId && overwrite.id === openerId));
+  if (openerId) overwrites.push({ id: openerId, type: 1, allow: String(TALK) });
+  await patchChannel(token, channelId, { permission_overwrites: overwrites, name: namedTicket(channel.name, false) });
   if (ticket) await prisma.ticket.update({ where: { id: ticket.id }, data: { status: "open" } });
-  await setDiscordTicketLock(channelId, false);
+  const who = /^\d{17,20}$/.test(actorId) ? `<@${actorId}>` : "FameX";
   await discordBotPost(
     channelId,
     {
-      content: /^\d{17,20}$/.test(actorId) ? `<@${actorId}> reopened this ticket.` : "Reopened from the FameX website.",
-      embeds: [{ title: "Ticket reopened", description: "You can reply in this channel again. Anyone here can close it.", color: 0xc6ff3d }],
+      content: openerId ? `<@${openerId}> Ticket reopened by ${who}.` : `Ticket reopened by ${who}.`,
       components: [closeButton()],
     },
-    { users: [actorId] },
+    { users: [openerId, actorId].filter((id) => /^\d{17,20}$/.test(id)) },
   );
+  return "";
+}
+
+export async function postTicketTranscript(channelId: string) {
+  const token = await botToken();
+  if (!token) return "Tickets are not available right now.";
+  const channel = await channelRecord(token, channelId);
+  const messages = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages?limit=100`, {
+    headers: { Authorization: `Bot ${token}` },
+  }).then((response) => (response.ok ? (response.json() as Promise<{ timestamp?: string; content?: string; author?: { username?: string }; embeds?: { title?: string; description?: string; fields?: { name: string; value: string }[] }[] }[]>) : []));
+  const lines = [...messages].reverse().map((message) => {
+    const embed = (message.embeds ?? [])
+      .map((item) => [item.title, item.description, ...(item.fields ?? []).map((field) => `${field.name}: ${field.value}`)].filter(Boolean).join("\n"))
+      .filter(Boolean)
+      .join("\n");
+    const text = [message.content, embed].filter(Boolean).join("\n");
+    if (!text) return "";
+    return `[${message.timestamp ?? ""}] ${message.author?.username ?? "FameX"}: ${text}`;
+  }).filter(Boolean);
+  const file = new Blob([lines.join("\n\n") || "No messages."], { type: "text/plain" });
+  const form = new FormData();
+  form.append("payload_json", JSON.stringify({ content: "Transcript" }));
+  form.append("files[0]", file, `${namedTicket(channel?.name, false)}.txt`);
+  const posted = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bot ${token}` },
+    body: form,
+  });
+  return posted.ok ? "" : "The transcript could not be posted.";
+}
+
+export async function deleteDiscordTicket(channelId: string) {
+  const token = await botToken();
+  if (!token) return "Tickets are not available right now.";
+  await prisma.ticket.updateMany({ where: { discordChannelId: channelId }, data: { status: "closed", discordChannelId: null } });
+  const response = await fetch(`https://discord.com/api/v10/channels/${channelId}`, { method: "DELETE", headers: { Authorization: `Bot ${token}` } });
+  if (!response.ok && response.status !== 404) return "The channel could not be deleted.";
   return "";
 }
 

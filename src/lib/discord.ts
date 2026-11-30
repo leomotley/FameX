@@ -16,7 +16,7 @@ import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
 import { prisma } from "./db";
 import { loyaltyFor } from "./loyalty";
-import { closeDiscordTicket, openDiscordTicket, reopenDiscordTicket } from "./discord-tickets";
+import { closeDiscordTicket, deleteDiscordTicket, isDiscordStaff, openDiscordTicket, postTicketTranscript, reopenDiscordTicket } from "./discord-tickets";
 
 const EPHEMERAL = 1 << 6;
 
@@ -462,7 +462,9 @@ async function component(interaction: Interaction, actor: DiscordUser) {
   const customId = interaction.data?.custom_id ?? "";
   if (customId === "fx-ticket-open") return ticketModal(interaction.data?.values?.[0] || "other");
   if (customId.startsWith("fx-ticket:")) return ticketModal(customId.slice("fx-ticket:".length));
-  if (customId === "fx-close" || customId === "fx-reopen") return finishTicketButton(interaction, actor, customId);
+  if (customId.startsWith("fx-close") || customId.startsWith("fx-reopen") || customId.startsWith("fx-transcript") || customId.startsWith("fx-delete")) {
+    return ticketControls(interaction, actor, customId);
+  }
   const [kind, id] = customId.split(":");
   const pending = id ? await prisma.discordOrder.findUnique({ where: { id } }) : null;
   const user = await linkedUser(actor.id);
@@ -643,14 +645,83 @@ async function submitTicket(interaction: Interaction, actor: DiscordUser, kind: 
   });
 }
 
-async function finishTicketButton(interaction: Interaction, actor: DiscordUser, customId: string) {
+function closeConfirm() {
+  return {
+    type: 4,
+    data: {
+      content: "Are you sure you would like to close this ticket?",
+      components: [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 4, label: "Close", custom_id: "fx-close-yes" },
+            { type: 2, style: 2, label: "Cancel", custom_id: "fx-close-no" },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+function deleteConfirm() {
+  return {
+    type: 4,
+    data: {
+      content: "Are you sure you would like to delete this ticket channel? The conversation stays on the website.",
+      components: [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 4, label: "Delete", custom_id: "fx-delete-yes" },
+            { type: 2, style: 2, label: "Cancel", custom_id: "fx-delete-no" },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+function replaceControl(content: string, mention?: string) {
+  return {
+    type: 7,
+    data: {
+      content,
+      embeds: [],
+      components: [],
+      allowed_mentions: { parse: [], users: mention ? [mention] : [] },
+    },
+  };
+}
+
+async function ticketControls(interaction: Interaction, actor: DiscordUser, customId: string) {
   const channelId = interaction.channel_id ?? "";
   if (!channelId) return message("Open this from the ticket channel.");
-  return finishInteraction(interaction, async () => {
-    const error = customId === "fx-close" ? await closeDiscordTicket(channelId, actor.id) : await reopenDiscordTicket(channelId, actor.id);
+  const staff = isDiscordStaff(interaction.member?.roles ?? []);
+  if (customId === "fx-close") return closeConfirm();
+  if (customId === "fx-close-no") return replaceControl("Close cancelled.");
+  if (customId === "fx-delete") return staff ? deleteConfirm() : message("Only FameX staff can delete a ticket.");
+  if (customId === "fx-delete-no") return replaceControl("Delete cancelled.");
+  if ((customId === "fx-reopen" || customId === "fx-transcript" || customId === "fx-delete-yes") && !staff) {
+    return message("Only FameX staff can use that.");
+  }
+  if (customId === "fx-close-yes") {
+    const error = await closeDiscordTicket(channelId, actor.id, false);
     revalidatePath("/support");
     revalidatePath("/admin/tickets");
-    return error || (customId === "fx-close" ? "Ticket closed." : "Ticket reopened.");
+    if (error) return message(error);
+    return replaceControl(`Ticket Closed by <@${actor.id}>`, actor.id);
+  }
+  if (customId === "fx-delete-yes") {
+    const error = await deleteDiscordTicket(channelId);
+    revalidatePath("/support");
+    revalidatePath("/admin/tickets");
+    return message(error || "Ticket channel deleted. The conversation stays on the website.");
+  }
+  return finishInteraction(interaction, async () => {
+    const error = customId === "fx-transcript" ? await postTicketTranscript(channelId) : await reopenDiscordTicket(channelId, actor.id);
+    revalidatePath("/support");
+    revalidatePath("/admin/tickets");
+    return error || (customId === "fx-transcript" ? "Transcript posted." : "Ticket reopened.");
   });
 }
 
