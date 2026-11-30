@@ -186,10 +186,12 @@ export function supportPriority(user: { role: string; loyaltyPence: number; disc
 
 export function headlineRole(input: { siteRole?: string; discordRoles?: string; loyaltyName?: string; boosting?: boolean }) {
   const names = new Set((input.discordRoles ?? "").toLowerCase().split(",").map((part) => part.trim()).filter(Boolean));
-  if (input.siteRole === "owner") names.add("owner");
-  if (input.siteRole === "admin") names.add("admin");
-  if (input.siteRole === "helper") names.add("helper");
-  if (input.siteRole === "reseller") names.add("reseller");
+  for (const part of String(input.siteRole ?? "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)) {
+    names.add(part);
+  }
   if (input.boosting) names.add("server booster");
   if (input.loyaltyName) names.add(input.loyaltyName.toLowerCase());
   let best: (typeof ROLE_MARKS)[number] = ROLE_MARKS[ROLE_MARKS.length - 1];
@@ -205,8 +207,9 @@ export function hasDiscordRole(discordRoles: string, name: string) {
 
 export function staffBenefitTitle(role: string, discordRoles = "") {
   const names = new Set(discordRoles.toLowerCase().split(",").map((part) => part.trim()).filter(Boolean));
-  if (role === "owner" || names.has("owner")) return "Owner" as const;
-  if (role === "admin" || names.has("admin")) return "Admin" as const;
+  for (const part of role.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean)) names.add(part);
+  if (names.has("owner")) return "Owner" as const;
+  if (names.has("admin")) return "Admin" as const;
   return null;
 }
 

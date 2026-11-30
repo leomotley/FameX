@@ -143,7 +143,9 @@ export async function recordTicketChannelMessage(message: Message) {
   if (ticket.status === "closed") return;
   await recordMessage(ticket.id, ticket.userId, message);
   const linked = message.author.bot ? null : await prisma.user.findUnique({ where: { discordId: message.author.id }, select: { id: true, role: true } });
-  const staff = linked ? linked.role === "owner" || linked.role === "admin" || message.member?.roles.cache.some((role) => STAFF_ROLE_IDS.includes(role.id)) : false;
+  const staff = linked
+    ? linked.role.split(",").map((part) => part.trim()).some((role) => role === "owner" || role === "admin") || message.member?.roles.cache.some((role) => STAFF_ROLE_IDS.includes(role.id))
+    : false;
   const next = staff && linked?.id !== ticket.userId ? "answered" : ticket.status === "answered" ? "open" : "";
   if (next) await prisma.ticket.update({ where: { id: ticket.id }, data: { status: next } }).catch(() => undefined);
 }

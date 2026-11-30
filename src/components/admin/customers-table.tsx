@@ -152,15 +152,7 @@ export function CustomersTable({
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{user.name}</span>
                         <span className="block truncate text-xs text-ink-muted">
-                          {user.role === "admin"
-                            ? "Admin · "
-                            : user.role === "owner"
-                              ? "Owner · "
-                              : user.role === "helper"
-                                ? "Helper · "
-                                : user.role === "reseller"
-                                  ? "Reseller · "
-                                  : ""}
+                          {user.role && user.role !== "customer" ? `${user.role.split(",").map((part) => part.trim()).filter((part) => part && part !== "customer").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" · ")} · ` : ""}
                           {user.email}
                         </span>
                       </span>
@@ -206,7 +198,7 @@ export function CustomersTable({
                         label={`Actions for ${user.name}`}
                         items={[
                           { label: "Open customer", icon: <Eye size={16} strokeWidth={1.5} />, href: `/admin/customers/${user.id}` },
-                          ...(user.role === "customer"
+                          ...(!user.role.split(",").map((part) => part.trim()).includes("admin") && !user.role.split(",").map((part) => part.trim()).includes("owner")
                             ? [
                                 {
                                   label: "View as user",
@@ -216,7 +208,7 @@ export function CustomersTable({
                                 },
                               ]
                             : []),
-                          ...(user.role !== "owner"
+                          ...(!user.role.split(",").map((part) => part.trim()).includes("owner")
                             ? [
                                 {
                                   label: user.banned ? "Allow sign-in" : "Suspend",

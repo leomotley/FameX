@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { formatCount, formatDateTime, formatPence, parsePoundsToPence } from "./format";
 import { levelFor } from "./loyalty-levels";
-import { isStaff, roleLabel } from "./roles";
+import { canStaffManageTarget, hasRole, isStaff, roleLabel } from "./roles";
 import { audit } from "./audit";
 import { chargeForQuantity, listRatePence } from "./money";
 import { isHttpLink, orderKind } from "./order-kind";
@@ -320,7 +320,9 @@ async function giveBalance(staff: NonNullable<Awaited<ReturnType<typeof linkedUs
   const amount = parsePoundsToPence(trimmed.replace(/^-/, ""));
   const note = reason.trim();
   if (!note || note.length > 240 || amount == null || amount === 0 || amount > 5_000_000) return message("Enter a reason and an amount up to £50,000, such as 10 or -5.");
-  if ((target.role !== "customer" && staff.role !== "owner") || (target.role === "owner" && target.id !== staff.id)) return message("That account can only be changed by the owner.");
+  if (hasRole(target.role, "owner") && target.id !== staff.id) return message("That account can only be changed by the owner.");
+  if (!hasRole(staff.role, "owner") && !canStaffManageTarget(staff.role, target.role)) return message("That account can only be changed by the owner.");
+  if (!hasRole(staff.role, "owner") && target.role !== "customer") return message("That account can only be changed by the owner.");
   const delta = negative ? -amount : amount;
   const updated = await prisma.user.updateMany({
     where: { id: target.id, ...(delta < 0 ? { balancePence: { gte: amount } } : {}) },

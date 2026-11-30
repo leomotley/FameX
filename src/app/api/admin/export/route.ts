@@ -45,7 +45,16 @@ export async function GET(request: Request) {
     const where = {
       ...(ids.length ? { id: { in: ids } } : {}),
       ...(q ? { OR: [{ email: { contains: q } }, { name: { contains: q } }, { signupIp: { contains: q } }, { discordName: { contains: q } }] } : {}),
-      ...(!ids.length && !advanced && filter !== "owner" ? { role: { in: ["customer", "helper", "reseller", "admin", "owner"] } } : {}),
+      ...(!ids.length && !advanced && filter !== "owner"
+        ? {
+            OR: [
+              { role: { in: ["customer", "helper", "reseller", "admin", "owner"] } },
+              { role: { contains: "helper" } },
+              { role: { contains: "reseller" } },
+              { role: { contains: "admin" } },
+            ],
+          }
+        : {}),
       ...(!ids.length && filter === "owner" ? { role: "owner" } : {}),
       ...(!ids.length && !advanced && filter === "banned" ? { banned: true } : {}),
       ...(!ids.length && !advanced && filter === "disabled" ? { disabled: true } : {}),

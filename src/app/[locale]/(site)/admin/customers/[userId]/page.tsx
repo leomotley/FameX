@@ -26,8 +26,10 @@ import { bpsToPercent, formatDateTime, formatLastSeen, formatPence, formatShortD
 import { ledgerViews } from "@/lib/ledger-copy";
 import { loyaltyFor } from "@/lib/loyalty";
 import { prisma } from "@/lib/db";
-import { roleLabel } from "@/lib/roles";
+import { ROLE_MARKS } from "@/lib/loyalty-levels";
+import { canImpersonateRole, canStaffManageTarget, hasRole, parseRoles, roleLabel } from "@/lib/roles";
 import { getRealUser } from "@/lib/session";
+import { ThemeIcon } from "@/components/theme-icon";
 import { placeFromIp } from "@/lib/session-log";
 import { statusLabel } from "@/lib/status";
 import { getTranslations } from "next-intl/server";
@@ -117,8 +119,9 @@ export default async function CustomerPage({
   ]);
   if (!user) notFound();
   const viewer = await getRealUser();
-  const canAssignRole = Boolean(viewer) && viewer!.id !== user.id && user.role !== "owner" && (viewer!.role === "owner" || user.role !== "admin");
-  const canRestrict = user.role === "customer" || user.role === "helper" || user.role === "reseller" || (viewer?.role === "owner" && user.role === "admin");
+  const canAssignRole = Boolean(viewer) && viewer!.id !== user.id && canStaffManageTarget(viewer!.role, user.role);
+  const canRestrict = Boolean(viewer) && canStaffManageTarget(viewer!.role, user.role);
+  const siteRoles = parseRoles(user.role);
   const signupPlace = await placeFromIp(user.signupIp || "");
   const twoFactorOn = Boolean(user.twoFactorEnabled);
   const twoFactorLocked = twoFactorRows.some((row) => row.lockedUntil && row.lockedUntil > new Date());
@@ -146,7 +149,27 @@ export default async function CustomerPage({
             <h1 className="h1">{user.name}</h1>
             <p className="mt-1 text-ink-muted">{user.email}</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <StatusPill>{roleLabel(user.role)}</StatusPill>
+              {siteRoles.map((item) => {
+                const mark = ROLE_MARKS.find((entry) => entry.match === (item === "customer" ? "member" : item));
+                if (!mark) return <StatusPill key={item}>{roleLabel(item)}</StatusPill>;
+                return (
+                  <span
+                    key={item}
+                    className="fx-level inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
+                    style={{
+                      ["--level" as string]: mark.color,
+                      ["--level-light" as string]: mark.colorLight,
+                      ["--level-text-light" as string]: mark.colorTextLight,
+                      color: "var(--level-text)",
+                      borderColor: "color-mix(in srgb, var(--level-ink) 40%, transparent)",
+                      background: "var(--level-fill)",
+                    }}
+                  >
+                    <ThemeIcon dark={mark.icon} light={mark.iconLight} size={14} />
+                    {item === "customer" ? "Customer" : mark.name}
+                  </span>
+                );
+              })}
               <StatusPill tone={user.emailVerified ? "success" : "danger"}>{user.emailVerified ? "Verified" : "Unverified"}</StatusPill>
               <StatusPill>{twoFactorOn ? (twoFactorLocked ? "2FA locked" : "2FA on") : "2FA off"}</StatusPill>
               <StatusPill tone={suspended ? "danger" : "accent"}>{suspended ? "Suspended" : "Active"}</StatusPill>
@@ -156,7 +179,7 @@ export default async function CustomerPage({
         <div className="flex flex-wrap items-center gap-2">
           <BalanceAdjust userId={user.id} balancePence={user.balancePence} userName={user.name} userEmail={user.email} userImage={avatar} />
           {canAssignRole ? (
-            <RoleAssign userId={user.id} name={user.name} role={user.role} hasTwoFactor={twoFactorOn} canMakeAdmin={viewer?.role === "owner"} />
+            <RoleAssign userId={user.id} name={user.name} role={user.role} hasTwoFactor={twoFactorOn} canMakeAdmin={hasRole(viewer?.role ?? "", "owner")} />
           ) : null}
           {canRestrict ? <ConfirmSuspendButton userId={user.id} banned={user.banned} /> : null}
           {canRestrict ? <PasswordResetTools userId={user.id} name={user.name} email={user.email} /> : null}
@@ -170,7 +193,7 @@ export default async function CustomerPage({
               </IconButton>
             </form>
           ) : null}
-          {user.role === "customer" || user.role === "helper" || user.role === "reseller" ? (
+          {canImpersonateRole(user.role) ? (
             <ImpersonateDialog userId={user.id} name={user.name} label="View as user" confirm="View account" cancel="Cancel" returnTo={back} />
           ) : null}
         </div>
@@ -202,7 +225,34 @@ export default async function CustomerPage({
         <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
           <div className="grid gap-4">
             <MetaCard title="Account">
-              <MetaRow label="Role" value={roleLabel(user.role)} />
+              <MetaRow
+                label="Roles"
+                value={
+                  <span className="inline-flex flex-wrap gap-1.5">
+                    {siteRoles.map((item) => {
+                      const mark = ROLE_MARKS.find((entry) => entry.match === (item === "customer" ? "member" : item));
+                      if (!mark) return <span key={item}>{roleLabel(item)}</span>;
+                      return (
+                        <span
+                          key={item}
+                          className="fx-level inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium"
+                          style={{
+                            ["--level" as string]: mark.color,
+                            ["--level-light" as string]: mark.colorLight,
+                            ["--level-text-light" as string]: mark.colorTextLight,
+                            color: "var(--level-text)",
+                            borderColor: "color-mix(in srgb, var(--level-ink) 40%, transparent)",
+                            background: "var(--level-fill)",
+                          }}
+                        >
+                          <ThemeIcon dark={mark.icon} light={mark.iconLight} size={14} />
+                          {item === "customer" ? "Customer" : mark.name}
+                        </span>
+                      );
+                    })}
+                  </span>
+                }
+              />
               <MetaRow
                 label="Email"
                 value={

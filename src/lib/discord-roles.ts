@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { discordClient } from "./discord-presence";
 import { LOYALTY_LEVELS, levelFor } from "./loyalty-levels";
 import { loyaltyPenceForUsers } from "./loyalty";
+import { hasRole } from "./roles";
 
 export const FAMEX_GUILD_ID = "1191795741342048357";
 
@@ -20,10 +21,10 @@ function wantedRoleIds(roles: Map<string, string>, pence: number, boosting: bool
   add(levelFor(pence).discordName);
   const booster = roles.get("server booster");
   if (booster && booster !== managedBoosterId && boosting) wanted.add(booster);
-  if (!banned && (siteRole === "admin" || siteRole === "owner")) add("admin");
-  if (!banned && siteRole === "owner") add("owner");
-  if (!banned && siteRole === "helper") add("helper");
-  if (!banned && siteRole === "reseller") add("reseller");
+  if (!banned && (hasRole(siteRole, "admin") || hasRole(siteRole, "owner"))) add("admin");
+  if (!banned && hasRole(siteRole, "owner")) add("owner");
+  if (!banned && hasRole(siteRole, "helper")) add("helper");
+  if (!banned && hasRole(siteRole, "reseller")) add("reseller");
   if (banned) add("untrustworthy");
   return wanted;
 }

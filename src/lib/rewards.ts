@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { formatPence } from "./format";
 import { clientIp } from "./rate-limit";
 import { hasDiscordRole, scaledReward, staffBenefitTitle } from "./loyalty-levels";
+import { hasRole } from "./roles";
 import { getSettings } from "./settings";
 
 const DEFAULT_LADDER = [2, 3, 4, 5, 8, 10, 25];
@@ -97,7 +98,7 @@ export const rewardState = cache(async (userId: string) => {
   const roles = account?.discordRoles ?? "";
   const blocked = hasDiscordRole(roles, "untrustworthy");
   const staff = !blocked && Boolean(staffBenefitTitle(account?.role ?? "customer", roles));
-  const helper = !blocked && (account?.role === "helper" || hasDiscordRole(roles, "helper"));
+  const helper = !blocked && (hasRole(account?.role ?? "", "helper") || hasDiscordRole(roles, "helper"));
   const boost = !blocked && (Boolean(account?.discordBoosting) || hasDiscordRole(roles, "server booster"));
   const today = claims.find((claim) => claim.day === day);
   const previous = claims.find((claim) => claim.day !== day);
@@ -175,7 +176,7 @@ export async function claimReward(userId: string) {
       const roles = account?.discordRoles ?? "";
       const blocked = hasDiscordRole(roles, "untrustworthy");
       const staff = !blocked && Boolean(staffBenefitTitle(account?.role ?? "customer", roles));
-      const helper = !blocked && (account?.role === "helper" || hasDiscordRole(roles, "helper"));
+      const helper = !blocked && (hasRole(account?.role ?? "", "helper") || hasDiscordRole(roles, "helper"));
       const boost = !blocked && (Boolean(account?.discordBoosting) || hasDiscordRole(roles, "server booster"));
       if (claims.some((claim) => claim.day === day)) {
         const today = claims.find((claim) => claim.day === day);

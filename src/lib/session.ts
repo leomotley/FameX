@@ -23,7 +23,8 @@ const viewedUser = cache(async (real: { id: string; role: string }) => {
   if (!id || id === real.id) return null;
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target || target.banned) return null;
-  if (target.role !== "customer" && target.role !== "helper" && target.role !== "reseller" && real.role !== "owner") return null;
+  if (isStaff(target.role) && real.role !== "owner") return null;
+  if (target.role === "owner") return null;
   return target;
 });
 
