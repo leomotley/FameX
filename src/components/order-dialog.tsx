@@ -9,11 +9,15 @@ import { requestTopUpAction, startPaypalAction, type FundState } from "@/lib/act
 import { placeOrderAction, type OrderState } from "@/lib/actions/orders";
 import { formatCount, formatPence, parsePoundsToPence } from "@/lib/format";
 import { chargeForQuantity, depositFeePence } from "@/lib/money";
-import { quantityPresets } from "@/lib/order-kind";
+import { linesOf, quantityPresets } from "@/lib/order-kind";
 import type { ServiceView } from "@/lib/service-view";
 import { useLoyalty } from "./loyalty-context";
 import { PlatformIcon } from "./platform-icon";
 import { Field, TextArea, TextInput } from "./ui/field";
+
+function isLineQuantity(kind: ServiceView["kind"]) {
+  return kind === "comments" || kind === "mentions" || kind === "invites";
+}
 
 export function OrderDialog({
   service,
@@ -35,7 +39,8 @@ export function OrderDialog({
   const [state, action] = useActionState(placeOrderAction, {} as OrderState);
   const minimum = Math.max(service.min, 1);
   const maximum = Math.max(service.max, minimum);
-  const [quantity, setQuantity] = useState(presets[0] ?? minimum);
+  const lineBased = isLineQuantity(service.kind);
+  const [quantity, setQuantity] = useState(lineBased ? 0 : (presets[0] ?? minimum));
   const [quantityDraft, setQuantityDraft] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [savedLinks, setSavedLinks] = useState(() => (typeof window === "undefined" ? links : uniqueLinks([...readLinks(), ...links])));
@@ -169,18 +174,45 @@ export function OrderDialog({
                 </Field>
               )}
               {service.kind === "comments" ? (
-                <Field label="Comments" hint={quantityError ? undefined : "One comment on each line."} error={quantityError}>
-                  <TextArea name="comments" required invalid={Boolean(quantityError)} />
+                <Field
+                  label="Comments"
+                  hint={quantityError ? undefined : `${formatCount(quantity)} · one comment on each line. Minimum ${formatCount(minimum)}.`}
+                  error={quantityError}
+                >
+                  <TextArea
+                    name="comments"
+                    required
+                    invalid={Boolean(quantityError)}
+                    onChange={(event) => setQuantity(linesOf(event.target.value).length)}
+                  />
                 </Field>
               ) : null}
               {service.kind === "mentions" ? (
-                <Field label="Usernames" hint={quantityError ? undefined : "One username on each line."} error={quantityError}>
-                  <TextArea name="usernames" required invalid={Boolean(quantityError)} />
+                <Field
+                  label="Usernames"
+                  hint={quantityError ? undefined : `${formatCount(quantity)} · one username on each line. Minimum ${formatCount(minimum)}.`}
+                  error={quantityError}
+                >
+                  <TextArea
+                    name="usernames"
+                    required
+                    invalid={Boolean(quantityError)}
+                    onChange={(event) => setQuantity(linesOf(event.target.value).length)}
+                  />
                 </Field>
               ) : null}
               {service.kind === "invites" ? (
-                <Field label="Groups" hint={quantityError ? undefined : "One group on each line."} error={quantityError}>
-                  <TextArea name="groups" required invalid={Boolean(quantityError)} />
+                <Field
+                  label="Groups"
+                  hint={quantityError ? undefined : `${formatCount(quantity)} · one group on each line. Minimum ${formatCount(minimum)}.`}
+                  error={quantityError}
+                >
+                  <TextArea
+                    name="groups"
+                    required
+                    invalid={Boolean(quantityError)}
+                    onChange={(event) => setQuantity(linesOf(event.target.value).length)}
+                  />
                 </Field>
               ) : null}
               {service.kind === "comment_likes" ? (

@@ -14,7 +14,7 @@ import { PlatformIcon } from "./platform-icon";
 import { Field, TextArea, TextInput } from "./ui/field";
 import { compareCatalogue, comparePlatforms } from "@/lib/catalogue-name";
 import { chargeForQuantity } from "@/lib/money";
-import { quantityPresets, type OrderKind } from "@/lib/order-kind";
+import { linesOf, quantityPresets, type OrderKind } from "@/lib/order-kind";
 import { formatCount, formatPence } from "@/lib/format";
 import type { ServiceView } from "@/lib/service-view";
 
@@ -32,6 +32,7 @@ const copy = {
   answer: "Answer number",
   groups: "Groups",
   groupsHelp: "One group on each line.",
+
   min: "Minimum",
   max: "Maximum",
   posts: "New posts",
@@ -83,7 +84,9 @@ export function OrderForm({
   const opening = services.find((item) => item.id === initialServiceId) ?? services[0];
   const openingPresets = opening ? quantityPresets(Math.max(opening.min, 1), Math.max(opening.max, opening.min), opening.ratePence) : [];
   const [serviceId, setServiceId] = useState(opening?.id ?? "");
-  const [quantity, setQuantity] = useState(openingPresets[0] ?? 0);
+  const [quantity, setQuantity] = useState(
+    opening && (opening.kind === "comments" || opening.kind === "mentions" || opening.kind === "invites") ? 0 : (openingPresets[0] ?? 0),
+  );
   const [min, setMin] = useState(opening?.min || 100);
   const [max, setMax] = useState(opening?.max || 100);
   const [posts, setPosts] = useState(0);
@@ -126,8 +129,12 @@ export function OrderForm({
   const shortfall = Math.max(0, charge - balancePence);
   function choose(item: ServiceView) {
     setServiceId(item.id);
-    const next = quantityPresets(Math.max(item.min, 1), Math.max(item.max, item.min), item.ratePence);
-    setQuantity(next[0] ?? item.min);
+    if (item.kind === "comments" || item.kind === "mentions" || item.kind === "invites") {
+      setQuantity(0);
+    } else {
+      const next = quantityPresets(Math.max(item.min, 1), Math.max(item.max, item.min), item.ratePence);
+      setQuantity(next[0] ?? item.min);
+    }
     setMin(item.min || 100);
     setMax(item.max || 100);
     setPicking(false);
@@ -375,18 +382,18 @@ function Fields(props: {
         <TextInput name="link" type="text" required placeholder="https://" autoComplete="off" invalid={props.error === "link"} aria-invalid={props.error === "link"} />
       </Field>
       {props.kind === "comments" ? (
-        <Field label={copy.comments} hint={copy.commentsHelp}>
-          <TextArea name="comments" required />
+        <Field label={copy.comments} hint={`${formatCount(props.quantity)} · ${copy.commentsHelp}`}>
+          <TextArea name="comments" required onChange={(event) => props.setQuantity(linesOf(event.target.value).length)} />
         </Field>
       ) : null}
       {props.kind === "mentions" ? (
-        <Field label={copy.usernames} hint={copy.usernamesHelp}>
-          <TextArea name="usernames" required />
+        <Field label={copy.usernames} hint={`${formatCount(props.quantity)} · ${copy.usernamesHelp}`}>
+          <TextArea name="usernames" required onChange={(event) => props.setQuantity(linesOf(event.target.value).length)} />
         </Field>
       ) : null}
       {props.kind === "invites" ? (
-        <Field label={copy.groups} hint={copy.groupsHelp}>
-          <TextArea name="groups" required />
+        <Field label={copy.groups} hint={`${formatCount(props.quantity)} · ${copy.groupsHelp}`}>
+          <TextArea name="groups" required onChange={(event) => props.setQuantity(linesOf(event.target.value).length)} />
         </Field>
       ) : null}
       {props.kind === "comment_likes" ? (
