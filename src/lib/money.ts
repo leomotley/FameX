@@ -25,6 +25,8 @@ export function depositFeePence(amountPence: number, fixedPence: number, variabl
 }
 
 export function chargeForQuantity(quantity: number, perThousandPence: number) {
+  if (!Number.isFinite(quantity) || !Number.isFinite(perThousandPence)) return 0;
+  if (quantity <= 0 || perThousandPence <= 0) return 0;
   return Math.round((quantity * perThousandPence) / 1000);
 }
 

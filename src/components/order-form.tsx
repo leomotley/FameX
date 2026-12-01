@@ -15,8 +15,9 @@ import { Field, TextArea, TextInput } from "./ui/field";
 import { compareCatalogue, comparePlatforms } from "@/lib/catalogue-name";
 import { chargeForQuantity } from "@/lib/money";
 import { linesOf, quantityPresets, type OrderKind } from "@/lib/order-kind";
-import { formatCount, formatPence } from "@/lib/format";
+import { formatCount, formatPence, safeInt } from "@/lib/format";
 import type { ServiceView } from "@/lib/service-view";
+import { QuantityInput } from "./quantity-input";
 
 const copy = {
   search: "Search by name",
@@ -119,7 +120,7 @@ export function OrderForm({
   const presets = service ? quantityPresets(Math.max(service.min, 1), Math.max(service.max, service.min), service.ratePence) : [];
 
   useFormTone(state.error);
-  const billable = billableQuantity(service?.kind, quantity, max, posts, oldPosts);
+  const billable = billableQuantity(service?.kind, safeInt(quantity), safeInt(max), safeInt(posts), safeInt(oldPosts));
   const charge = service ? chargeForQuantity(billable, service.ratePence) : 0;
   const listCharge = service ? chargeForQuantity(billable, service.fullRatePence ?? service.ratePence) : 0;
   const saved = Math.max(0, listCharge - charge);
@@ -348,16 +349,16 @@ function Fields(props: {
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={copy.min}>
-            <TextInput name="min" inputMode="numeric" value={props.min} onChange={(event) => props.setMin(Number(event.target.value))} />
+            <QuantityInput name="min" value={props.min} min={1} max={1_000_000} onChange={props.setMin} />
           </Field>
           <Field label={copy.max}>
-            <TextInput name="max" inputMode="numeric" value={props.max} onChange={(event) => props.setMax(Number(event.target.value))} />
+            <QuantityInput name="max" value={props.max} min={Math.max(1, props.min)} max={1_000_000} onChange={props.setMax} />
           </Field>
           <Field label={copy.posts}>
-            <TextInput name="posts" inputMode="numeric" value={props.posts} onChange={(event) => props.setPosts(Number(event.target.value))} />
+            <QuantityInput name="posts" value={props.posts} min={0} max={100_000} onChange={props.setPosts} />
           </Field>
           <Field label={copy.oldPosts}>
-            <TextInput name="oldPosts" inputMode="numeric" value={props.oldPosts} onChange={(event) => props.setOldPosts(Number(event.target.value))} />
+            <QuantityInput name="oldPosts" value={props.oldPosts} min={0} max={100_000} onChange={props.setOldPosts} />
           </Field>
         </div>
         <Field label={copy.delay}>
@@ -418,7 +419,14 @@ function Fields(props: {
           </div>
           <div className="[&_.fx-label]:max-lg:sr-only">
             <Field label={copy.custom} hint={`${formatCount(props.min)} to ${formatCount(props.max)}`}>
-              <TextInput name="quantity" inputMode="numeric" value={props.quantity} onChange={(event) => props.setQuantity(Number(event.target.value))} invalid={props.error === "quantity"} aria-invalid={props.error === "quantity"} />
+              <QuantityInput
+                name="quantity"
+                value={props.quantity}
+                min={Math.max(props.min, 1)}
+                max={Math.max(props.max, props.min, 1)}
+                onChange={props.setQuantity}
+                invalid={props.error === "quantity"}
+              />
             </Field>
           </div>
           {props.kind === "default" ? (

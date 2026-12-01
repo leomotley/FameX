@@ -7,12 +7,13 @@ import { toast } from "./toast";
 import * as Dialog from "@radix-ui/react-dialog";
 import { requestTopUpAction, startPaypalAction, type FundState } from "@/lib/actions/funds";
 import { placeOrderAction, type OrderState } from "@/lib/actions/orders";
-import { formatCount, formatPence, parsePoundsToPence } from "@/lib/format";
+import { clampInt, formatCount, formatPence, parsePoundsToPence, safeInt } from "@/lib/format";
 import { chargeForQuantity, depositFeePence } from "@/lib/money";
 import { linesOf, quantityPresets } from "@/lib/order-kind";
 import type { ServiceView } from "@/lib/service-view";
 import { useLoyalty } from "./loyalty-context";
 import { PlatformIcon } from "./platform-icon";
+import { QuantityInput } from "./quantity-input";
 import { Field, TextArea, TextInput } from "./ui/field";
 
 function isLineQuantity(kind: ServiceView["kind"]) {
@@ -41,7 +42,6 @@ export function OrderDialog({
   const maximum = Math.max(service.max, minimum);
   const lineBased = isLineQuantity(service.kind);
   const [quantity, setQuantity] = useState(lineBased ? 0 : (presets[0] ?? minimum));
-  const [quantityDraft, setQuantityDraft] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [savedLinks, setSavedLinks] = useState(() => (typeof window === "undefined" ? links : uniqueLinks([...readLinks(), ...links])));
   const [link, setLink] = useState(() => {
@@ -61,8 +61,8 @@ export function OrderDialog({
   }
   const [idempotencyKey] = useState(() => crypto.randomUUID().replace(/-/g, ""));
   const loyalty = useLoyalty();
-  const charge = chargeForQuantity(quantity, service.ratePence);
-  const listCharge = chargeForQuantity(quantity, service.fullRatePence ?? service.ratePence);
+  const charge = chargeForQuantity(safeInt(quantity), service.ratePence);
+  const listCharge = chargeForQuantity(safeInt(quantity), service.fullRatePence ?? service.ratePence);
   const saved = service.kind === "subscription" ? 0 : Math.max(0, listCharge - charge);
   const balance = state.balancePence ?? balancePence;
   const shortfall = Math.max(0, charge - balance);
@@ -113,10 +113,9 @@ export function OrderDialog({
             onSubmit={(event) => {
               const input = event.currentTarget.elements.namedItem("quantity");
               if (input instanceof HTMLInputElement) {
-                const next = clampQuantity(input.value, minimum, maximum);
+                const next = clampInt(input.value, minimum, maximum);
                 input.value = String(next);
                 setQuantity(next);
-                setQuantityDraft(null);
               }
               const data = new FormData(event.currentTarget);
               keepLink(String(data.get("link") ?? ""));
@@ -226,23 +225,7 @@ export function OrderDialog({
                 </Field>
               ) : null}
               {service.kind === "subscription" ? (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Minimum">
-                    <TextInput name="min" inputMode="numeric" defaultValue={service.min} />
-                  </Field>
-                  <Field label="Maximum">
-                    <TextInput name="max" inputMode="numeric" defaultValue={service.max} />
-                  </Field>
-                  <Field label="New posts">
-                    <TextInput name="posts" inputMode="numeric" defaultValue={0} />
-                  </Field>
-                  <Field label="Existing posts">
-                    <TextInput name="oldPosts" inputMode="numeric" defaultValue={0} />
-                  </Field>
-                  <Field label="Delay">
-                    <TextInput name="delay" inputMode="numeric" defaultValue={30} />
-                  </Field>
-                </div>
+                <SubscriptionFields service={service} />
               ) : null}
               {service.kind !== "package" && service.kind !== "comments" && service.kind !== "mentions" && service.kind !== "invites" && service.kind !== "subscription" ? (
                 <div className="grid grid-cols-3 gap-2">
@@ -254,10 +237,7 @@ export function OrderDialog({
                         type="button"
                         aria-pressed={selected}
                         className={`rounded-[12px] border px-2 py-2 text-left ${selected ? "border-accent bg-accent text-accent-ink" : "border-line bg-surface"}`}
-                        onClick={() => {
-                          setQuantity(preset);
-                          setQuantityDraft(null);
-                        }}
+                        onClick={() => setQuantity(preset)}
                       >
                         <span className={`block text-lg ${selected ? "text-accent-ink" : "text-ink"}`}>{formatCount(preset)}</span>
                         <span className={`block text-sm ${selected ? "text-accent-ink" : "text-ink-muted"}`}>{formatPence(chargeForQuantity(preset, service.ratePence))}</span>
@@ -271,24 +251,13 @@ export function OrderDialog({
             {service.kind !== "package" && service.kind !== "comments" && service.kind !== "mentions" && service.kind !== "invites" && service.kind !== "subscription" ? (
               <div className="border-t border-line px-5 py-3">
                 <Field label="Custom quantity" hint={`Minimum ${formatCount(minimum)}`} error={state.error === "quantity" ? `The minimum is ${formatCount(minimum)}.` : undefined}>
-                  <TextInput
+                  <QuantityInput
                     name="quantity"
-                    inputMode="numeric"
-                    value={quantityDraft ?? String(quantity)}
-                    onFocus={() => setQuantityDraft(String(quantity))}
-                    onChange={(event) => {
-                      const raw = event.target.value.replace(/\D/g, "");
-                      if (!canTypeQuantity(raw, minimum, maximum)) return;
-                      setQuantityDraft(raw);
-                      if (raw !== "" && Number(raw) >= minimum && Number(raw) <= maximum) setQuantity(Number(raw));
-                    }}
-                    onBlur={() => {
-                      const next = clampQuantity(quantityDraft ?? String(quantity), minimum, maximum);
-                      setQuantity(next);
-                      setQuantityDraft(null);
-                    }}
+                    value={quantity}
+                    min={minimum}
+                    max={maximum}
+                    onChange={setQuantity}
                     invalid={state.error === "quantity"}
-                    aria-invalid={state.error === "quantity"}
                   />
                 </Field>
               </div>
@@ -315,25 +284,32 @@ export function OrderDialog({
   );
 }
 
-function canTypeQuantity(raw: string, minimum: number, maximum: number) {
-  if (raw === "") return true;
-  if (!/^\d+$/.test(raw)) return false;
-  const prefix = Number(raw);
-  if (!Number.isSafeInteger(prefix) || prefix > maximum) return false;
-  if (prefix >= minimum) return true;
-  let scale = 10;
-  while (prefix * scale <= maximum && scale < 1e15) {
-    const low = prefix * scale;
-    if (low + scale - 1 >= minimum) return true;
-    scale *= 10;
-  }
-  return false;
-}
+function SubscriptionFields({ service }: { service: ServiceView }) {
+  const [min, setMin] = useState(Math.max(1, service.min));
+  const [max, setMax] = useState(Math.max(service.max, service.min, 1));
+  const [posts, setPosts] = useState(0);
+  const [oldPosts, setOldPosts] = useState(0);
+  const [delay, setDelay] = useState(30);
 
-function clampQuantity(raw: string, minimum: number, maximum: number) {
-  const typed = Number(raw);
-  if (!Number.isInteger(typed) || typed < minimum) return minimum;
-  return Math.min(typed, maximum);
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Minimum">
+        <QuantityInput name="min" value={min} min={1} max={1_000_000} onChange={setMin} />
+      </Field>
+      <Field label="Maximum">
+        <QuantityInput name="max" value={max} min={Math.max(1, min)} max={1_000_000} onChange={setMax} />
+      </Field>
+      <Field label="New posts">
+        <QuantityInput name="posts" value={posts} min={0} max={100_000} onChange={setPosts} />
+      </Field>
+      <Field label="Existing posts">
+        <QuantityInput name="oldPosts" value={oldPosts} min={0} max={100_000} onChange={setOldPosts} />
+      </Field>
+      <Field label="Delay">
+        <QuantityInput name="delay" value={delay} min={0} max={10_000} onChange={setDelay} />
+      </Field>
+    </div>
+  );
 }
 
 const LINK_KEY = "famex.links";

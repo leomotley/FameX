@@ -1,11 +1,48 @@
+export function safeInt(value: unknown, fallback = 0) {
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isSafeInteger(number) ? number : fallback;
+}
+
+export function digitsOnly(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+export function parseDigitsInt(value: string) {
+  const digits = digitsOnly(value);
+  if (!digits) return null;
+  const number = Number(digits);
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+export function canTypeInt(raw: string, minimum: number, maximum: number) {
+  if (raw === "") return true;
+  if (!/^\d+$/.test(raw)) return false;
+  const prefix = Number(raw);
+  if (!Number.isSafeInteger(prefix) || prefix > maximum) return false;
+  if (prefix >= minimum) return true;
+  let scale = 10;
+  while (prefix * scale <= maximum && scale < 1e15) {
+    const low = prefix * scale;
+    if (low + scale - 1 >= minimum) return true;
+    scale *= 10;
+  }
+  return false;
+}
+
+export function clampInt(raw: string, minimum: number, maximum: number) {
+  const typed = parseDigitsInt(raw);
+  if (typed == null || typed < minimum) return minimum;
+  return Math.min(typed, maximum);
+}
+
 function groupFromFiveDigits(value: number) {
-  const text = String(Math.trunc(Math.abs(value)));
+  const text = String(Math.trunc(Math.abs(safeInt(value))));
   if (text.length < 5) return text;
   return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 function groupThousands(value: number) {
-  return String(Math.trunc(Math.abs(value))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return String(Math.trunc(Math.abs(safeInt(value)))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 export function plainLabel(value: string) {
@@ -17,13 +54,15 @@ export function plainLabel(value: string) {
 }
 
 export function formatCount(value: number) {
-  const negative = value < 0;
-  return `${negative ? "−" : ""}${groupFromFiveDigits(value)}`;
+  const amount = safeInt(value);
+  const negative = amount < 0;
+  return `${negative ? "−" : ""}${groupFromFiveDigits(amount)}`;
 }
 
 export function formatPence(pence: number) {
-  const negative = pence < 0;
-  const abs = Math.abs(pence);
+  const amount = safeInt(pence);
+  const negative = amount < 0;
+  const abs = Math.abs(amount);
   const pounds = Math.trunc(abs / 100);
   const remainder = abs % 100;
   const grouped = groupThousands(pounds);
@@ -32,7 +71,8 @@ export function formatPence(pence: number) {
 }
 
 export function formatRatePence(pence: number) {
-  const pounds = pence / 100;
+  const amount = safeInt(pence);
+  const pounds = amount / 100;
   const fixed = pounds.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
   return `£${fixed}`;
 }
