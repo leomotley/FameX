@@ -1,8 +1,9 @@
+import { oauthCorsHeaders, protectedResourceMetadata } from "@/lib/oauth-metadata";
+
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: oauthCorsHeaders() });
+}
+
 export function GET(request: Request) {
-  const origin = new URL(request.url).origin;
-  return Response.json({
-    resource: `${origin}/api/mcp`,
-    authorization_servers: [origin],
-    bearer_methods_supported: ["header"],
-  });
+  return Response.json(protectedResourceMetadata(request), { headers: oauthCorsHeaders() });
 }
