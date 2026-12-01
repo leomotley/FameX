@@ -101,7 +101,10 @@ export function OrderDialog({
                 <Dialog.Title className="h3">{service.name}</Dialog.Title>
                 <span className="figure text-ink-muted">#{service.providerServiceId}</span>
               </div>
-              <Dialog.Description className="figure mt-1 text-ink-muted">{formatPence(service.ratePence)} per 1,000</Dialog.Description>
+              <Dialog.Description className="figure mt-1 text-ink-muted">
+                {formatPence(service.ratePence)} per 1,000
+                {service.averageTime ? ` · Average ${service.averageTime}` : ""}
+              </Dialog.Description>
             </div>
             <Dialog.Close className="grid size-9 place-items-center rounded-full text-ink-muted hover:bg-surface" aria-label="Close">
               <span aria-hidden="true">×</span>

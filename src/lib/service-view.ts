@@ -13,6 +13,8 @@ export type ServiceView = {
   max: number;
   refill: boolean;
   cancel: boolean;
+  averageTime: string | null;
+  averageMs: number | null;
   ratePence: number;
   fullRatePence: number;
   description: string;

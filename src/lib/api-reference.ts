@@ -33,6 +33,7 @@ export const apiEndpoints: ApiEndpoint[] = [
         max: "100000",
         refill: true,
         cancel: false,
+        average_time: "42 min",
       },
     ],
   },

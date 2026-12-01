@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { ArrowDown, ArrowUp, CircleMinus, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleMinus, Clock3, RefreshCw } from "lucide-react";
 import { placeOrderAction, type OrderState } from "@/lib/actions/orders";
 import { serviceHeadings } from "@/lib/catalogue-name";
 import { useFormTone } from "./claim-fx";
@@ -49,11 +49,39 @@ const copy = {
   submit: "Place order",
   platform: "Platform",
   type: "Type",
+  average: "Average time",
   allPlatforms: "All platforms",
   allTypes: "All types",
+  allAverages: "Any average",
+  under15: "Under 15 minutes",
+  underHour: "Under 1 hour",
+  underSixHours: "Under 6 hours",
+  sixHoursPlus: "6 hours or more",
+  noAverage: "No average yet",
   subscriptionNote: "You're charged for the maximum on each post included. If you don't set a post limit, this charge covers one post.",
   minutes: "minutes",
 };
+
+const AVERAGE_FILTERS = [
+  { value: "all", label: copy.allAverages },
+  { value: "under15", label: copy.under15 },
+  { value: "under60", label: copy.underHour },
+  { value: "under360", label: copy.underSixHours },
+  { value: "slow", label: copy.sixHoursPlus },
+  { value: "unknown", label: copy.noAverage },
+] as const;
+
+function matchesAverageFilter(averageMs: number | null, filter: string) {
+  if (filter === "all") return true;
+  if (filter === "unknown") return averageMs == null;
+  if (averageMs == null) return false;
+  const minutes = averageMs / 60_000;
+  if (filter === "under15") return minutes < 15;
+  if (filter === "under60") return minutes < 60;
+  if (filter === "under360") return minutes < 360;
+  if (filter === "slow") return minutes >= 360;
+  return true;
+}
 
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -82,6 +110,7 @@ export function OrderForm({
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("all");
   const [offering, setOffering] = useState("all");
+  const [average, setAverage] = useState("all");
   const opening = services.find((item) => item.id === initialServiceId) ?? services[0];
   const openingPresets = opening ? quantityPresets(Math.max(opening.min, 1), Math.max(opening.max, opening.min), opening.ratePence) : [];
   const [serviceId, setServiceId] = useState(opening?.id ?? "");
@@ -104,10 +133,11 @@ export function OrderForm({
     const filtered = services.filter((item) => {
       if (platform !== "all" && item.platform !== platform) return false;
       if (offering !== "all" && item.offering !== offering) return false;
+      if (!matchesAverageFilter(item.averageMs, average)) return false;
       return !needle || `${item.name} ${item.detail}`.toLowerCase().includes(needle);
     });
     return filtered.sort(compareCatalogue);
-  }, [offering, platform, query, services]);
+  }, [average, offering, platform, query, services]);
   const pageSize = 8;
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const safePage = Math.min(page, pages - 1);
@@ -147,8 +177,36 @@ export function OrderForm({
         <FilterMenu
           label="Filters"
           groups={[
-            { id: "platform", title: copy.platform, value: platform, onChange: (value) => { setPlatform(value); setPage(0); }, options: [{ value: "all", label: copy.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item }))] },
-            { id: "type", title: copy.type, value: offering, onChange: (value) => { setOffering(value); setPage(0); }, options: [{ value: "all", label: copy.allTypes }, ...offerings.map((item) => ({ value: item, label: item }))] },
+            {
+              id: "platform",
+              title: copy.platform,
+              value: platform,
+              onChange: (value) => {
+                setPlatform(value);
+                setPage(0);
+              },
+              options: [{ value: "all", label: copy.allPlatforms }, ...platforms.map((item) => ({ value: item, label: item, icon: item }))],
+            },
+            {
+              id: "type",
+              title: copy.type,
+              value: offering,
+              onChange: (value) => {
+                setOffering(value);
+                setPage(0);
+              },
+              options: [{ value: "all", label: copy.allTypes }, ...offerings.map((item) => ({ value: item, label: item }))],
+            },
+            {
+              id: "average",
+              title: copy.average,
+              value: average,
+              onChange: (value) => {
+                setAverage(value);
+                setPage(0);
+              },
+              options: AVERAGE_FILTERS.map((item) => ({ value: item.value, label: item.label })),
+            },
           ]}
         />
       </div>
@@ -175,6 +233,12 @@ export function OrderForm({
                   <span className="block text-xs text-ink-muted">per 1,000</span>
                 </span>
                 <span className="hidden shrink-0 items-center gap-4 text-sm sm:flex">
+                  {item.averageTime ? (
+                    <Tip label={`Average fulfilment: ${item.averageTime}`}>
+                      <Clock3 size={16} strokeWidth={1.5} aria-hidden />
+                      <span className="tabular-nums">{item.averageTime}</span>
+                    </Tip>
+                  ) : null}
                   <span className="grid gap-1">
                     <Tip label={`Minimum: ${formatCount(item.min)}`}>
                       <ArrowDown size={16} strokeWidth={1.5} aria-hidden />
@@ -201,7 +265,13 @@ export function OrderForm({
                   </span>
                 </span>
               </span>
-              <span className="mt-2 flex gap-4 text-xs text-ink-muted sm:hidden">
+              <span className="mt-2 flex flex-wrap gap-4 text-xs text-ink-muted sm:hidden">
+                {item.averageTime ? (
+                  <Tip label={`Average fulfilment: ${item.averageTime}`}>
+                    <Clock3 size={14} strokeWidth={1.5} aria-hidden />
+                    <span>{item.averageTime}</span>
+                  </Tip>
+                ) : null}
                 <Tip label={`Refill: ${item.refill ? "Yes" : "No"}`}>
                   <RefreshCw size={14} strokeWidth={1.5} aria-hidden />
                   <span>{item.refill ? "Yes" : "No"}</span>

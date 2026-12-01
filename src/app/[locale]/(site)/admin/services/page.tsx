@@ -8,6 +8,7 @@ import { ServicesBoard } from "@/components/admin/service-edit-drawer";
 import { syncServicesAction } from "@/lib/actions/admin";
 import { listHref, listState } from "@/lib/admin-list";
 import { catalogueCopy } from "@/lib/catalogue-name";
+import { averageFulfilmentByService } from "@/lib/services";
 import { listRatePence } from "@/lib/money";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
@@ -91,6 +92,7 @@ export default async function AdminServicesPage({
     getTranslations("admin"),
   ]);
   const categoryName = new Map(categories.map((item) => [item.providerName, item.displayName]));
+  const averages = await averageFulfilmentByService(services.map((service) => service.id));
   const servicesT = await getTranslations("services");
   const categoryFilters = [
     { value: "", label: "All categories" },
@@ -166,6 +168,7 @@ export default async function AdminServicesPage({
             available: service.available,
             featured: service.featured,
             featuredSort: service.featuredSort,
+            averageTime: averages.get(service.id)?.label ?? null,
           };
         })}
       />

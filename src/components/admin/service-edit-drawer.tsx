@@ -30,6 +30,7 @@ export type ServiceRow = {
   available: boolean;
   featured: boolean;
   featuredSort: number;
+  averageTime: string | null;
 };
 
 export function ServicesBoard({
@@ -75,6 +76,7 @@ export function ServicesBoard({
                   <p className="font-medium text-ink">{service.name}</p>
                   <p className="mt-0.5 text-xs text-ink-muted">
                     {service.providerServiceId} · {service.categoryLabel}
+                    {service.averageTime ? ` · Avg ${service.averageTime}` : ""}
                   </p>
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">
@@ -201,6 +203,7 @@ export function ServiceEditDrawer({
           <Stat label="Provider number" value={String(service.providerServiceId)} />
           <Stat label="Limits" value={`${formatCount(service.providerMin)} – ${formatCount(service.providerMax)}`} />
           <Stat label="Provider rate" value={`${providerRateLabel} per 1,000`} />
+          <Stat label="Average time" value={service.averageTime ?? "No data"} />
         </div>
 
         <form action={updateServiceAction} className="grid gap-3">

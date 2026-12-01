@@ -5,7 +5,7 @@ import { prisma } from "./db";
 import { parsePoundsToPence } from "./format";
 import { depositFeePence, penceToRateString } from "./money";
 import { placeOrder, refillStatus, requestCancel, requestRefill } from "./orders";
-import { categoryNames, toServiceView } from "./services";
+import { averageFulfilmentByService, categoryNames, toServiceView } from "./services";
 import { isStaff } from "./roles";
 import { loyaltyFor } from "./loyalty";
 import { getSettings } from "./settings";
@@ -40,9 +40,9 @@ export async function runCustomerAction(user: User, params: Record<string, strin
       categoryNames(),
       getSettings(),
     ]);
-    const loyalty = await loyaltyFor(user.id);
+    const [loyalty, averages] = await Promise.all([loyaltyFor(user.id), averageFulfilmentByService(services.map((service) => service.id))]);
     return services.map((service) => {
-      const view = toServiceView(service, categories, settings, loyalty.appliedBps);
+      const view = toServiceView(service, categories, settings, loyalty.appliedBps, averages.get(service.id) ?? null);
       return {
         service: view.providerServiceId,
         name: view.name,
@@ -54,6 +54,7 @@ export async function runCustomerAction(user: User, params: Record<string, strin
         max: String(view.max),
         refill: view.refill,
         cancel: view.cancel,
+        average_time: view.averageTime,
       };
     });
   }
