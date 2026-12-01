@@ -75,11 +75,20 @@ export function OrdersBoard({ orders, empty }: { orders: OrderRow[]; empty: stri
                 <span className="mt-1 block">
                   <StatusBadge status={order.status} bucket={order.bucket} />
                 </span>
-                <span className="mt-1 block truncate text-sm text-ink-muted">{order.link.replace(/^https?:\/\//, "")}</span>
                 <span className="mt-1 block text-xs text-ink-muted">
                   #{order.number}, {order.quantity} {order.charge} {order.date}
                 </span>
               </Link>
+              {order.link ? (
+                <a
+                  href={externalHref(order.link)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 block truncate text-sm text-ink-muted underline decoration-line underline-offset-2 hover:text-ink"
+                >
+                  {order.link.replace(/^https?:\/\//, "")}
+                </a>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -110,7 +119,21 @@ export function OrdersBoard({ orders, empty }: { orders: OrderRow[]; empty: stri
                       <span>{order.name}</span>
                     </span>
                   </td>
-                  <td className="max-w-48 truncate px-4 py-3 text-ink-muted">{order.link.replace(/^https?:\/\//, "")}</td>
+                  <td className="max-w-48 px-4 py-3">
+                    {order.link ? (
+                      <a
+                        href={externalHref(order.link)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block truncate text-ink-muted underline decoration-line underline-offset-2 hover:text-ink"
+                        title={order.link}
+                      >
+                        {order.link.replace(/^https?:\/\//, "")}
+                      </a>
+                    ) : (
+                      <span className="text-ink-muted">None</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 tabular-nums">{order.quantity}</td>
                   <td className="px-4 py-3 tabular-nums">{order.charge}</td>
                   <td className="px-4 py-3">
@@ -125,6 +148,10 @@ export function OrdersBoard({ orders, empty }: { orders: OrderRow[]; empty: stri
       ) : null}
     </div>
   );
+}
+
+function externalHref(link: string) {
+  return /^https?:\/\//i.test(link) ? link : `https://${link}`;
 }
 
 function StatusBadge({ status, bucket }: { status: string; bucket: OrderRow["bucket"] }) {

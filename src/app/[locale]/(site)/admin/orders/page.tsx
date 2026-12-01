@@ -175,7 +175,21 @@ export default async function AdminOrdersPage({
                     <p className="truncate">{serviceName}</p>
                     <p className="figure mt-0.5 text-xs text-ink-muted">#{order.service.providerServiceId}</p>
                   </td>
-                  <td className="max-w-[12rem] truncate px-3 py-3 text-ink-muted">{order.link || "None"}</td>
+                  <td className="max-w-[12rem] px-3 py-3">
+                    {order.link ? (
+                      <a
+                        href={/^https?:\/\//i.test(order.link) ? order.link : `https://${order.link}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block truncate text-ink-muted underline decoration-line underline-offset-2 hover:text-ink"
+                        title={order.link}
+                      >
+                        {order.link.replace(/^https?:\/\//, "")}
+                      </a>
+                    ) : (
+                      <span className="text-ink-muted">None</span>
+                    )}
+                  </td>
                   <td className="px-3 py-3 text-right tabular-nums">{order.quantity}</td>
                   <td className="px-3 py-3 text-right tabular-nums">
                     <span className="figure">{formatPence(order.chargePence)}</span>

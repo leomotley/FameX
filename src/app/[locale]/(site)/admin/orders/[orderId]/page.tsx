@@ -82,7 +82,22 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ ord
         {rows.map(([label, value]) => (
           <div key={label} className="grid gap-1 border-b border-line py-3 sm:grid-cols-[10rem_1fr]">
             <dt className="text-sm text-ink-muted">{label}</dt>
-            <dd className="break-all">{label === "Customer" ? <Link href={`/admin/customers/${order.userId}`}>{value}</Link> : value}</dd>
+            <dd className="break-all">
+              {label === "Customer" ? (
+                <Link href={`/admin/customers/${order.userId}`}>{value}</Link>
+              ) : label === "Link" && order.link ? (
+                <a
+                  href={/^https?:\/\//i.test(order.link) ? order.link : `https://${order.link}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-ink-muted underline decoration-line underline-offset-2 hover:text-ink"
+                >
+                  {order.link}
+                </a>
+              ) : (
+                value
+              )}
+            </dd>
           </div>
         ))}
       </dl>

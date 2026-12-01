@@ -52,7 +52,16 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <div className="flex justify-between"><dt className="text-ink-muted">{t("start")}</dt><dd>{selected.startCount ?? "-"}</dd></div>
             <div className="flex justify-between"><dt className="text-ink-muted">{t("remains")}</dt><dd>{selected.remains ?? "-"}</dd></div>
           </dl>
-          <p className="mt-4 break-all text-sm text-ink-muted">{selected.link}</p>
+          {selected.link ? (
+            <a
+              href={/^https?:\/\//i.test(selected.link) ? selected.link : `https://${selected.link}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 block break-all text-sm text-ink-muted underline decoration-line underline-offset-2 hover:text-ink"
+            >
+              {selected.link}
+            </a>
+          ) : null}
           {selected.providerError && !/not enough funds|insufficient funds|not enough balance/i.test(selected.providerError) ? <p className="mt-3 text-sm text-danger">{selected.providerError}</p> : null}
           <div className="mt-6 flex flex-col gap-3">
             {selected.service.refill && (selected.status === "Completed" || selected.status === "Partial") ? (
