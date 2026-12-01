@@ -55,9 +55,9 @@ export default async function AdminServicesPage({
     ...(q
       ? {
           OR: [
-            { providerName: { contains: q } },
-            { nameOverride: { contains: q } },
-            { providerCategory: { contains: q } },
+            { providerName: { contains: q, mode: "insensitive" } },
+            { nameOverride: { contains: q, mode: "insensitive" } },
+            { providerCategory: { contains: q, mode: "insensitive" } },
             ...(Number.isInteger(asNumber) ? [{ providerServiceId: asNumber }] : []),
           ],
         }
