@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { Bars } from "@/components/admin/bars";
 import { PageHeader } from "@/components/admin/page-header";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { formatDuration, formatPence } from "@/lib/format";
 import { usdCentsToGbpPence } from "@/lib/money";
 import { prisma } from "@/lib/db";
@@ -94,7 +94,7 @@ export default async function AdminHomePage() {
   const byService = new Map<string, { name: string; total: number; count: number }>();
   for (const order of finished) {
     if (!order.completedAt) continue;
-    const name = catalogueCopy(order.service.nameOverride || order.service.providerName).name;
+    const name = serviceDisplay(order.service).name;
     const current = byService.get(name) ?? { name, total: 0, count: 0 };
     current.total += order.completedAt.getTime() - order.createdAt.getTime();
     current.count += 1;

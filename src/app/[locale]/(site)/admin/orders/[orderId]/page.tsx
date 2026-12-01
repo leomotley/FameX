@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { IconButton } from "@/components/icon-button";
 import { customerOrderAction } from "@/lib/actions/admin";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { formatDateTime, formatDuration, formatPence } from "@/lib/format";
 import { usdCentsToGbpPence } from "@/lib/money";
 import { prisma } from "@/lib/db";
@@ -22,7 +22,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ ord
     getTranslations("orders"),
   ]);
   if (!order) notFound();
-  const name = catalogueCopy(order.service.nameOverride || order.service.providerName).name;
+  const name = serviceDisplay(order.service).name;
   const canRefund = order.status !== "Refunded" && order.status !== "Failed";
   const canRefill = Boolean(order.providerOrderId && order.service.refill && (order.status === "Completed" || order.status === "Partial"));
   const canCancel = !closed.has(order.status) && (order.status === "Queued" || order.status === "Sending" || Boolean(order.providerOrderId && order.service.cancel));

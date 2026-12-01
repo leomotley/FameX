@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { User } from "@prisma/client";
-import { catalogueCopy } from "./catalogue-name";
+import { serviceDisplay } from "./catalogue-name";
 import { prisma } from "./db";
 import { parsePoundsToPence } from "./format";
 import { depositFeePence, penceToRateString } from "./money";
@@ -99,7 +99,7 @@ export async function runCustomerAction(user: User, params: Record<string, strin
       return orders.map((order) => ({
         order: order.number,
         service: order.service.providerServiceId,
-        name: catalogueCopy(order.service.nameOverride || order.service.providerName).name,
+        name: serviceDisplay(order.service).name,
         link: order.link,
         quantity: order.quantity,
         charge: (order.chargePence / 100).toFixed(5),

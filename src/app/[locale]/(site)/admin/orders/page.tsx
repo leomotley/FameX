@@ -12,7 +12,7 @@ import { refreshOrdersAction, refundOrderAction } from "@/lib/actions/admin";
 import { listHref, listState } from "@/lib/admin-list";
 import { avatarFor } from "@/lib/avatars";
 import { FxImg } from "@/components/fx-img";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { formatPence, formatShortDateTime } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { statusLabel } from "@/lib/status";
@@ -156,7 +156,7 @@ export default async function AdminOrdersPage({
           </thead>
           <tbody>
             {orders.map((order) => {
-              const serviceName = catalogueCopy(order.service.nameOverride || order.service.providerName).name;
+              const serviceName = serviceDisplay(order.service).name;
               const canRefund = order.status !== "Refunded" && order.status !== "Failed";
               return (
                 <tr key={order.id} className="border-b border-line last:border-0 hover:bg-surface/70">

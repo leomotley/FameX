@@ -5,7 +5,7 @@ import { ImpersonationBar } from "@/components/impersonation-bar";
 import { RewardMoments } from "@/components/reward-moments";
 import { Shell } from "@/components/shell";
 import { SignOutButton } from "@/components/sign-out-button";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { prisma } from "@/lib/db";
 import { enabledPaymentMethods } from "@/lib/payment-methods";
 import { ensureAvatar } from "@/lib/avatars";
@@ -77,7 +77,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           welcomePence={welcome.granted ? welcome.amountPence : 0}
           finished={finished.map((order) => ({
             number: order.number,
-            name: catalogueCopy(order.service.nameOverride || order.service.providerName).name,
+            name: serviceDisplay(order.service).name,
             updatedAt: order.updatedAt.toISOString(),
           }))}
         />

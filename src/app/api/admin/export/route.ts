@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { prisma } from "@/lib/db";
 import { formatDateTime, formatPence } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
       ...orders.map((order) => [
         String(order.number),
         formatDateTime(order.createdAt),
-        catalogueCopy(order.service.nameOverride || order.service.providerName).name,
+        serviceDisplay(order.service).name,
         String(order.service.providerServiceId),
         order.status,
         formatPence(order.chargePence),

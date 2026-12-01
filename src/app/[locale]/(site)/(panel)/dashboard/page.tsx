@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHead } from "@/components/page-head";
 import { LoyaltyCard } from "@/components/loyalty";
 import { RewardCard } from "@/components/reward-card";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { PlatformIcon } from "@/components/platform-icon";
 import { formatCompactDate, formatCount, formatPence } from "@/lib/format";
 import { famexInviteUrl } from "@/lib/discord-join";
@@ -90,7 +90,7 @@ export default async function DashboardPage() {
         {orders.length === 0 ? null : (
           <ul className="mt-3 divide-y divide-line md:hidden">
             {orders.map((order) => {
-              const copy = catalogueCopy(order.service.nameOverride || order.service.providerName);
+              const copy = serviceDisplay(order.service);
               const cancelled = ["Canceled", "Cancelled", "Refunded", "Failed"].includes(order.status);
               const done = order.status === "Completed" || order.status === "Partial";
               return (
@@ -136,7 +136,7 @@ export default async function DashboardPage() {
               </thead>
               <tbody>
                 {orders.map((order) => {
-                  const copy = catalogueCopy(order.service.nameOverride || order.service.providerName);
+                  const copy = serviceDisplay(order.service);
                   const cancelled = ["Canceled", "Cancelled", "Refunded", "Failed"].includes(order.status);
                   const done = order.status === "Completed" || order.status === "Partial";
                   return (

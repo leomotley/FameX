@@ -1,6 +1,6 @@
 import type { Service } from "@prisma/client";
 import { prisma } from "./db";
-import { catalogueCategory, catalogueCopy } from "./catalogue-name";
+import { catalogueCategory, serviceDisplay } from "./catalogue-name";
 import { listRatePence, type PriceSettings } from "./money";
 import { orderKind } from "./order-kind";
 import type { ServiceView } from "./service-view";
@@ -100,16 +100,16 @@ export async function unlistService(serviceId: string) {
 }
 
 export function toServiceView(service: Service, categories: Map<string, string>, settings: PriceSettings, discountBps: number): ServiceView {
-  const copy = catalogueCopy(service.providerName);
+  const copy = serviceDisplay(service);
   const adminDetail = service.description.trim();
   return {
     id: service.id,
     providerServiceId: service.providerServiceId,
-    name: service.nameOverride?.trim() || copy.name,
+    name: copy.name,
     detail: adminDetail || copy.detail,
     category: catalogueCategory(categories.get(service.providerCategory) || service.providerCategory),
-    platform: service.platformOverride?.trim() || copy.platform,
-    offering: service.offeringOverride?.trim() || copy.offering,
+    platform: copy.platform,
+    offering: copy.offering,
     kind: orderKind(service.providerType),
     min: service.providerMin,
     max: service.providerMax,

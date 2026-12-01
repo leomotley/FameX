@@ -21,7 +21,7 @@ import { StatusPill } from "@/components/admin/status-pill";
 import { avatarFor } from "@/lib/avatars";
 import { FxImg } from "@/components/fx-img";
 import { PAGE_SIZE } from "@/lib/admin-list";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { bpsToPercent, formatDateTime, formatLastSeen, formatPence, formatShortDate } from "@/lib/format";
 import { ledgerViews } from "@/lib/ledger-copy";
 import { loyaltyFor } from "@/lib/loyalty";
@@ -335,7 +335,7 @@ export default async function CustomerPage({
                           #{order.number}
                         </Link>
                       </td>
-                      <td className="max-w-[16rem] truncate px-3 py-3">{catalogueCopy(order.service.nameOverride || order.service.providerName).name}</td>
+                      <td className="max-w-[16rem] truncate px-3 py-3">{serviceDisplay(order.service).name}</td>
                       <td className="px-3 py-3">{statusLabel(order.status, ordersT)}</td>
                       <td className="px-3 py-3 text-right">
                         <span className="figure">{formatPence(order.chargePence)}</span>

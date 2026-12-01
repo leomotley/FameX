@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { OrdersBoard } from "@/components/orders-board";
 import { PageHead } from "@/components/page-head";
-import { catalogueCopy } from "@/lib/catalogue-name";
+import { serviceDisplay } from "@/lib/catalogue-name";
 import { formatCompactDate, formatCount, formatPence } from "@/lib/format";
 import { syncOrders } from "@/lib/orders";
 import { prisma } from "@/lib/db";
@@ -26,7 +26,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <OrdersBoard
           empty={t("empty")}
           orders={orders.map((order) => {
-            const copy = catalogueCopy(order.service.nameOverride || order.service.providerName);
+            const copy = serviceDisplay(order.service);
             return {
               id: order.id,
               number: order.number,

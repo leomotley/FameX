@@ -10,7 +10,7 @@ import { chargeForQuantity, listRatePence } from "./money";
 import { isHttpLink, orderKind } from "./order-kind";
 import { placeOrder } from "./orders";
 import { claimReward } from "./rewards";
-import { catalogueCopy } from "./catalogue-name";
+import { serviceDisplay } from "./catalogue-name";
 import { recentLinks } from "./services";
 import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
@@ -308,7 +308,7 @@ async function staffOrders(user: NonNullable<Awaited<ReturnType<typeof linkedUse
   const rows = await prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5, include: { service: true } });
   if (rows.length === 0) return message(`${user.name} has not placed an order.`);
   const lines = rows.map((order) => {
-    const name = catalogueCopy(order.service.nameOverride?.trim() || order.service.providerName).name;
+    const name = serviceDisplay(order.service).name;
     return `**${formatCount(order.number)}** ${name}\n${order.status} · ${formatPence(order.chargePence)}`;
   });
   return embedMessage(`${user.name}'s orders`, lines.join("\n\n"));
@@ -371,7 +371,7 @@ async function orders(actor: DiscordUser, origin: string) {
   const rows = await prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5, include: { service: true } });
   if (rows.length === 0) return message("You have not placed an order yet.");
   const lines = rows.map((order) => {
-    const name = catalogueCopy(order.service.nameOverride?.trim() || order.service.providerName).name;
+    const name = serviceDisplay(order.service).name;
     return `**${formatCount(order.number)}** ${name}\n${order.status} · ${formatPence(order.chargePence)}`;
   });
   return embedMessage("Orders", lines.join("\n\n"));
@@ -556,10 +556,10 @@ async function searchServices(query: string, discountBps: number) {
   });
   const settings = await getSettings();
   return rows.map((service) => {
-    const copy = catalogueCopy(service.providerName);
+    const copy = serviceDisplay(service);
     return {
       id: service.id,
-      name: service.nameOverride?.trim() || copy.name,
+      name: copy.name,
       min: service.providerMin,
       max: service.providerMax,
       ratePence: listRatePence(service, settings, discountBps),
@@ -573,10 +573,10 @@ async function loadService(id: string, discountBps: number) {
   const service = await prisma.service.findUnique({ where: { id } });
   if (!service || !service.featured || !service.enabled || !service.available) return null;
   const settings = await getSettings();
-  const copy = catalogueCopy(service.providerName);
+  const copy = serviceDisplay(service);
   return {
     id: service.id,
-    name: service.nameOverride?.trim() || copy.name,
+    name: copy.name,
     min: service.providerMin,
     max: service.providerMax,
     ratePence: listRatePence(service, settings, discountBps),

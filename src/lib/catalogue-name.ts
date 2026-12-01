@@ -182,6 +182,21 @@ export function catalogueCopy(raw: string) {
   return { name, detail, platform, offering: offeringLabel };
 }
 
+export function serviceDisplay(service: {
+  providerName: string;
+  nameOverride?: string | null;
+  platformOverride?: string | null;
+  offeringOverride?: string | null;
+}) {
+  const copy = catalogueCopy(service.providerName);
+  return {
+    name: service.nameOverride?.trim() || copy.name,
+    detail: copy.detail,
+    platform: service.platformOverride?.trim() || copy.platform,
+    offering: service.offeringOverride?.trim() || copy.offering,
+  };
+}
+
 const PLATFORM_RANK = ["Instagram", "TikTok", "YouTube", "Twitter", "Facebook", "Snapchat", "Telegram", "Spotify", "Threads", "Discord", "Twitch", "WhatsApp", "LinkedIn", "Reddit", "Pinterest", "SoundCloud", "Kick", "Google"];
 const OFFERING_RANK = ["followers", "likes", "views", "subscribers", "comments", "shares", "saves", "reactions", "members"];
 

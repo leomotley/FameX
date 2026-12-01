@@ -1,4 +1,4 @@
-import { catalogueCopy } from "./catalogue-name";
+import { serviceDisplay } from "./catalogue-name";
 import { prisma } from "./db";
 
 type Entry = { id: string; amountPence: number; reason: string; note: string; refType: string | null; refId: string | null; createdAt: Date };
@@ -17,7 +17,7 @@ export async function ledgerViews(entries: Entry[], audience: "admin" | "custome
   return entries.map((entry) => {
     const order = entry.refType === "order" && entry.refId ? orderById.get(entry.refId) : undefined;
     const topUp = entry.refType === "topup" && entry.refId ? topUpById.get(entry.refId) : undefined;
-    const service = order ? catalogueCopy(order.service.nameOverride || order.service.providerName).name : "";
+    const service = order ? serviceDisplay(order.service).name : "";
     const serviceId = order ? `#${order.service.providerServiceId}` : "";
     const orderHref = order ? (audience === "admin" ? `/admin/orders/${order.id}` : `/orders?order=${order.number}`) : undefined;
     const topUpHref = topUp && audience === "admin" ? `/admin/payments/${topUp.id}` : undefined;
