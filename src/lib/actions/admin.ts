@@ -39,9 +39,14 @@ export async function syncServicesAction() {
 export async function updateServiceAction(formData: FormData) {
   const owner = await requireStaff();
   const id = String(formData.get("id") ?? "");
-  const name = String(formData.get("name") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 120);
+  const platform = String(formData.get("platform") ?? "").trim().slice(0, 40);
+  const offering = String(formData.get("offering") ?? "").trim().slice(0, 60);
   const description = String(formData.get("description") ?? "").trim().slice(0, 500);
   const enabled = formData.get("enabled") === "on";
+  const featured = formData.get("featured") === "on";
+  const sortRaw = Number(formData.get("featuredSort") ?? 0);
+  const featuredSort = Number.isInteger(sortRaw) && sortRaw >= 0 && sortRaw <= 10_000 ? sortRaw : 0;
   const rateRaw = String(formData.get("rate") ?? "").trim();
   const rate = rateRaw ? parsePoundsToPence(rateRaw) : null;
   if (rateRaw && rate == null) return;
@@ -63,14 +68,19 @@ export async function updateServiceAction(formData: FormData) {
     where: { id },
     data: {
       nameOverride: name || null,
+      platformOverride: platform || null,
+      offeringOverride: offering || null,
       description,
       enabled,
+      featured,
+      featuredSort,
       rateOverridePence: rate,
     },
   });
   await audit(owner.id, "service.update", id);
   revalidatePath("/admin/services");
   revalidatePath("/services");
+  revalidatePath("/new-order");
 }
 
 export async function renameCategoryAction(formData: FormData) {
@@ -146,6 +156,43 @@ export async function setServiceEnabledAction(formData: FormData) {
   await audit(owner.id, enabled ? "service.enable" : "service.disable", id);
   revalidatePath("/admin/services");
   revalidatePath("/services");
+  revalidatePath("/new-order");
+}
+
+export async function setServiceFeaturedAction(formData: FormData) {
+  const owner = await requireStaff();
+  const id = String(formData.get("id") ?? "");
+  const featured = String(formData.get("featured") ?? "") === "1";
+  const current = await prisma.service.findUnique({
+    where: { id },
+    select: { id: true, featured: true, featuredSort: true, providerName: true, nameOverride: true, platformOverride: true, offeringOverride: true },
+  });
+  if (!current) return;
+  let featuredSort = current.featuredSort;
+  if (featured && !current.featured) {
+    const last = await prisma.service.aggregate({ where: { featured: true }, _max: { featuredSort: true } });
+    featuredSort = (last._max.featuredSort ?? -1) + 1;
+  }
+  const needsNames = featured && (!current.nameOverride || !current.platformOverride || !current.offeringOverride);
+  const copy = needsNames ? (await import("../catalogue-name")).catalogueCopy(current.providerName) : null;
+  await prisma.service.update({
+    where: { id },
+    data: {
+      featured,
+      featuredSort,
+      ...(copy
+        ? {
+            nameOverride: current.nameOverride || copy.name,
+            platformOverride: current.platformOverride || copy.platform,
+            offeringOverride: current.offeringOverride || copy.offering,
+          }
+        : {}),
+    },
+  });
+  await audit(owner.id, featured ? "service.feature" : "service.unfeature", id);
+  revalidatePath("/admin/services");
+  revalidatePath("/services");
+  revalidatePath("/new-order");
 }
 
 export async function refreshOrdersAction() {

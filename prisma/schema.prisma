@@ -201,15 +201,20 @@ model Service {
   refill                Boolean  @default(false)
   cancel                Boolean  @default(false)
   nameOverride          String?
+  platformOverride      String?
+  offeringOverride      String?
   description           String   @default("")
   enabled               Boolean  @default(true)
   available             Boolean  @default(true)
+  featured              Boolean  @default(false)
+  featuredSort          Int      @default(0)
   rateOverridePence     Int?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   orders                Order[]
 
   @@index([enabled, available])
+  @@index([featured, enabled, available])
   @@index([providerCategory])
 }
 

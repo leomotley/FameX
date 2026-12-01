@@ -8,7 +8,6 @@ import { prisma } from "../db";
 import { loyaltyFor } from "../loyalty";
 import { chargeForQuantity, listRatePence } from "../money";
 import { isHttpLink } from "../order-kind";
-import { featuredService } from "../catalogue-name";
 import { getSettings } from "../settings";
 
 export type OrderState = { error?: string; notice?: string; balancePence?: number; number?: number };
@@ -97,7 +96,9 @@ export async function massOrderAction(_state: MassState, formData: FormData): Pr
       results.push({ ok: false, text: `${label}|invalid` });
       continue;
     }
-    const service = featuredService(serviceNumber) ? await prisma.service.findFirst({ where: { providerServiceId: serviceNumber, enabled: true, available: true } }) : null;
+    const service = await prisma.service.findFirst({
+      where: { providerServiceId: serviceNumber, featured: true, enabled: true, available: true },
+    });
     if (!service) {
       results.push({ ok: false, text: `${label}|unavailable` });
       continue;

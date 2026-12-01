@@ -16,4 +16,5 @@ export type ServiceView = {
   ratePence: number;
   fullRatePence: number;
   description: string;
+  featuredSort?: number | null;
 };

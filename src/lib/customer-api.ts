@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { User } from "@prisma/client";
-import { catalogueCopy, featuredService, featuredServiceIds } from "./catalogue-name";
+import { catalogueCopy } from "./catalogue-name";
 import { prisma } from "./db";
 import { parsePoundsToPence } from "./format";
 import { depositFeePence, penceToRateString } from "./money";
@@ -36,7 +36,7 @@ export async function runCustomerAction(user: User, params: Record<string, strin
 
   if (action === "services") {
     const [services, categories, settings] = await Promise.all([
-      prisma.service.findMany({ where: { enabled: true, available: true, providerServiceId: { in: featuredServiceIds() } }, orderBy: { providerServiceId: "asc" } }),
+      prisma.service.findMany({ where: { featured: true, enabled: true, available: true }, orderBy: [{ featuredSort: "asc" }, { providerServiceId: "asc" }] }),
       categoryNames(),
       getSettings(),
     ]);
@@ -60,11 +60,9 @@ export async function runCustomerAction(user: User, params: Record<string, strin
 
   if (action === "add") {
     const serviceId = Number(params.service);
-    const service = featuredService(serviceId)
-      ? await prisma.service.findFirst({
-          where: { providerServiceId: serviceId, enabled: true, available: true },
-        })
-      : null;
+    const service = await prisma.service.findFirst({
+      where: { providerServiceId: serviceId, featured: true, enabled: true, available: true },
+    });
     if (!service) return { error: "Service not found" };
     const result = await placeOrder({
       userId: user.id,

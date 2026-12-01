@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { StatusPill } from "@/components/admin/status-pill";
 import { Toggle } from "@/components/ui/toggle";
-import { setServiceEnabledAction, updateServiceAction } from "@/lib/actions/admin";
+import { setServiceEnabledAction, setServiceFeaturedAction, updateServiceAction } from "@/lib/actions/admin";
 import { formatCount, formatRatePence, parsePoundsToPence } from "@/lib/format";
 import { listRatePence } from "@/lib/money";
 
@@ -14,6 +14,10 @@ export type ServiceRow = {
   name: string;
   nameOverride: string;
   placeholderName: string;
+  platformOverride: string;
+  offeringOverride: string;
+  placeholderPlatform: string;
+  placeholderOffering: string;
   category: string;
   categoryLabel: string;
   description: string;
@@ -24,6 +28,8 @@ export type ServiceRow = {
   rateOverride: string;
   enabled: boolean;
   available: boolean;
+  featured: boolean;
+  featuredSort: number;
 };
 
 export function ServicesBoard({
@@ -48,13 +54,14 @@ export function ServicesBoard({
   return (
     <>
       <div className="mt-4 overflow-x-auto rounded-[16px] border border-line">
-        <table className="w-full min-w-[56rem] text-left text-sm">
+        <table className="w-full min-w-[64rem] text-left text-sm">
           <thead className="border-b border-line bg-surface text-ink-muted">
             <tr>
               <th className="px-3 py-3 font-medium">Service</th>
               <th className="px-3 py-3 font-medium text-right">Rate per 1,000</th>
               <th className="px-3 py-3 font-medium text-right">Limits</th>
-              <th className="px-3 py-3 font-medium">Visible</th>
+              <th className="px-3 py-3 font-medium">On FameX</th>
+              <th className="px-3 py-3 font-medium">Enabled</th>
               <th className="px-3 py-3 font-medium">Status</th>
               <th className="px-3 py-3 font-medium text-right">
                 <span className="sr-only">Edit</span>
@@ -75,6 +82,9 @@ export function ServicesBoard({
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums text-ink-muted">
                   {formatCount(service.providerMin)} – {formatCount(service.providerMax)}
+                </td>
+                <td className="px-3 py-3">
+                  <FeaturedToggle id={service.id} featured={service.featured} />
                 </td>
                 <td className="px-3 py-3">
                   <VisibleToggle id={service.id} enabled={service.enabled} />
@@ -101,7 +111,7 @@ export function ServicesBoard({
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-sm text-ink-muted">Services that are unavailable at the provider cannot be shown to customers.</p>
+      <p className="mt-3 text-sm text-ink-muted">Turn on FameX to sell a service. Unavailable provider services cannot be sold.</p>
 
       {current ? (
         <ServiceEditDrawer
@@ -122,7 +132,20 @@ function VisibleToggle({ id, enabled }: { id: string; enabled: boolean }) {
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="enabled" value={enabled ? "0" : "1"} />
       <div className="[&>label]:justify-end [&>label>span:first-child]:sr-only">
-        <Toggle label="Visible" checked={enabled} onChange={() => formRef.current?.requestSubmit()} />
+        <Toggle label="Enabled" checked={enabled} onChange={() => formRef.current?.requestSubmit()} />
+      </div>
+    </form>
+  );
+}
+
+function FeaturedToggle({ id, featured }: { id: string; featured: boolean }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  return (
+    <form ref={formRef} action={setServiceFeaturedAction}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="featured" value={featured ? "0" : "1"} />
+      <div className="[&>label]:justify-end [&>label>span:first-child]:sr-only">
+        <Toggle label="On FameX" checked={featured} onChange={() => formRef.current?.requestSubmit()} />
       </div>
     </form>
   );
@@ -148,6 +171,7 @@ export function ServiceEditDrawer({
 }) {
   const [rate, setRate] = useState(service.rateOverride);
   const [visible, setVisible] = useState(service.enabled);
+  const [onFamex, setOnFamex] = useState(service.featured);
 
   const previewPence = useMemo(() => {
     const override = rate.trim() ? parsePoundsToPence(rate) : null;
@@ -186,6 +210,14 @@ export function ServiceEditDrawer({
             <input className="fx-input" name="name" defaultValue={service.nameOverride} placeholder={service.placeholderName} />
           </label>
           <label className="fx-field">
+            <span className="fx-label">Platform</span>
+            <input className="fx-input" name="platform" defaultValue={service.platformOverride} placeholder={service.placeholderPlatform} />
+          </label>
+          <label className="fx-field">
+            <span className="fx-label">Offering</span>
+            <input className="fx-input" name="offering" defaultValue={service.offeringOverride} placeholder={service.placeholderOffering} />
+          </label>
+          <label className="fx-field">
             <span className="fx-label">{labels.description}</span>
             <textarea className="fx-input h-auto min-h-20 py-3" name="description" defaultValue={service.description} />
           </label>
@@ -208,9 +240,15 @@ export function ServiceEditDrawer({
           <p className="rounded-[16px] border border-line bg-surface px-3 py-2 text-sm text-ink-muted">
             Price preview: <span className="figure text-ink">{formatRatePence(previewPence)}</span> per 1,000
           </p>
+          <label className="fx-field">
+            <span className="fx-label">FameX sort order</span>
+            <span className="fx-help">Lower numbers appear first on the storefront.</span>
+            <input className="fx-input" name="featuredSort" inputMode="numeric" defaultValue={service.featuredSort} />
+          </label>
+          <Toggle name="featured" label="On FameX" detail="Show this service to customers." checked={onFamex} onChange={setOnFamex} />
           <Toggle name="enabled" label={labels.enabled} checked={visible} onChange={setVisible} disabled={!service.available && !visible} />
           {!service.available ? (
-            <p className="text-sm text-ink-muted">This service is unavailable at the provider, so customers cannot see it.</p>
+            <p className="text-sm text-ink-muted">This service is unavailable at the provider, so customers cannot buy it.</p>
           ) : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="fx-btn fx-btn-outline" onClick={onClose}>

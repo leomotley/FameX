@@ -10,7 +10,7 @@ import { chargeForQuantity, listRatePence } from "./money";
 import { isHttpLink, orderKind } from "./order-kind";
 import { placeOrder } from "./orders";
 import { claimReward } from "./rewards";
-import { catalogueCopy, featuredService, featuredServiceIds } from "./catalogue-name";
+import { catalogueCopy } from "./catalogue-name";
 import { recentLinks } from "./services";
 import { rateLimit } from "./rate-limit";
 import { getSettings } from "./settings";
@@ -539,21 +539,27 @@ async function searchServices(query: string, discountBps: number) {
   const needle = query.trim();
   const rows = await prisma.service.findMany({
     where: {
+      featured: true,
       enabled: true,
       available: true,
-      providerServiceId: { in: featuredServiceIds() },
-      ...(needle ? { OR: [{ providerName: { contains: needle } }, { nameOverride: { contains: needle } }] } : {}),
+      ...(needle
+        ? {
+            OR: [
+              { providerName: { contains: needle, mode: "insensitive" } },
+              { nameOverride: { contains: needle, mode: "insensitive" } },
+            ],
+          }
+        : {}),
     },
-    orderBy: { providerName: "asc" },
+    orderBy: [{ featuredSort: "asc" }, { providerName: "asc" }],
     take: 25,
   });
   const settings = await getSettings();
   return rows.map((service) => {
-    const featured = featuredService(service.providerServiceId);
     const copy = catalogueCopy(service.providerName);
     return {
       id: service.id,
-      name: featured?.name ?? copy.name,
+      name: service.nameOverride?.trim() || copy.name,
       min: service.providerMin,
       max: service.providerMax,
       ratePence: listRatePence(service, settings, discountBps),
@@ -565,12 +571,12 @@ async function searchServices(query: string, discountBps: number) {
 async function loadService(id: string, discountBps: number) {
   if (!id) return null;
   const service = await prisma.service.findUnique({ where: { id } });
-  if (!service || !service.enabled || !service.available) return null;
+  if (!service || !service.featured || !service.enabled || !service.available) return null;
   const settings = await getSettings();
-  const copy = catalogueCopy(service.nameOverride?.trim() || service.providerName);
+  const copy = catalogueCopy(service.providerName);
   return {
     id: service.id,
-    name: copy.name,
+    name: service.nameOverride?.trim() || copy.name,
     min: service.providerMin,
     max: service.providerMax,
     ratePence: listRatePence(service, settings, discountBps),

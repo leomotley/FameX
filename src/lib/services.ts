@@ -1,6 +1,6 @@
 import type { Service } from "@prisma/client";
 import { prisma } from "./db";
-import { catalogueCategory, catalogueCopy, featuredService, featuredServiceIds } from "./catalogue-name";
+import { catalogueCategory, catalogueCopy } from "./catalogue-name";
 import { listRatePence, type PriceSettings } from "./money";
 import { orderKind } from "./order-kind";
 import type { ServiceView } from "./service-view";
@@ -101,16 +101,15 @@ export async function unlistService(serviceId: string) {
 
 export function toServiceView(service: Service, categories: Map<string, string>, settings: PriceSettings, discountBps: number): ServiceView {
   const copy = catalogueCopy(service.providerName);
-  const featured = featuredService(service.providerServiceId);
   const adminDetail = service.description.trim();
   return {
     id: service.id,
     providerServiceId: service.providerServiceId,
-    name: featured?.name ?? copy.name,
+    name: service.nameOverride?.trim() || copy.name,
     detail: adminDetail || copy.detail,
     category: catalogueCategory(categories.get(service.providerCategory) || service.providerCategory),
-    platform: featured?.platform ?? copy.platform,
-    offering: featured?.offering ?? copy.offering,
+    platform: service.platformOverride?.trim() || copy.platform,
+    offering: service.offeringOverride?.trim() || copy.offering,
     kind: orderKind(service.providerType),
     min: service.providerMin,
     max: service.providerMax,
@@ -119,14 +118,15 @@ export function toServiceView(service: Service, categories: Map<string, string>,
     ratePence: listRatePence(service, settings, discountBps),
     fullRatePence: listRatePence(service, settings, 0),
     description: service.description,
+    featuredSort: service.featured ? service.featuredSort : null,
   };
 }
 
 export async function visibleServices(discountBps = 0) {
   const [services, categories, settings] = await Promise.all([
     prisma.service.findMany({
-      where: { enabled: true, available: true, providerServiceId: { in: [...featuredServiceIds()] } },
-      orderBy: [{ providerCategory: "asc" }, { providerName: "asc" }],
+      where: { featured: true, enabled: true, available: true },
+      orderBy: [{ featuredSort: "asc" }, { providerName: "asc" }],
     }),
     categoryNames(),
     getSettings(),

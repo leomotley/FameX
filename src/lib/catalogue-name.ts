@@ -148,53 +148,6 @@ function refillLine(text: string) {
   return days === 1 ? "Refill for 1 day" : `Refill for ${days} days`;
 }
 
-export const featuredServices: { id: number; name: string; platform: string; offering: string }[] = [
-  { id: 7834, name: "Instagram followers", platform: "Instagram", offering: "Followers" },
-  { id: 1450, name: "Instagram likes", platform: "Instagram", offering: "Likes" },
-  { id: 5702, name: "Instagram views", platform: "Instagram", offering: "Views" },
-  { id: 6087, name: "Instagram comments", platform: "Instagram", offering: "Comments" },
-  { id: 6079, name: "TikTok followers", platform: "TikTok", offering: "Followers" },
-  { id: 6203, name: "TikTok likes", platform: "TikTok", offering: "Likes" },
-  { id: 4551, name: "TikTok live shares", platform: "TikTok", offering: "Shares" },
-  { id: 5980, name: "TikTok views", platform: "TikTok", offering: "Views" },
-  { id: 7535, name: "TikTok comments", platform: "TikTok", offering: "Comments" },
-  { id: 5995, name: "YouTube likes", platform: "YouTube", offering: "Likes" },
-  { id: 7657, name: "YouTube views", platform: "YouTube", offering: "Views" },
-  { id: 7662, name: "YouTube comments", platform: "YouTube", offering: "Comments" },
-  { id: 6254, name: "YouTube subscribers", platform: "YouTube", offering: "Subscribers" },
-  { id: 6191, name: "X followers", platform: "Twitter", offering: "Followers" },
-  { id: 4470, name: "X likes", platform: "Twitter", offering: "Likes" },
-  { id: 7831, name: "X views", platform: "Twitter", offering: "Views" },
-  { id: 4474, name: "X retweets", platform: "Twitter", offering: "Retweets" },
-  { id: 1642, name: "X comments", platform: "Twitter", offering: "Comments" },
-  { id: 4538, name: "Facebook likes", platform: "Facebook", offering: "Likes" },
-  { id: 3671, name: "Facebook views", platform: "Facebook", offering: "Views" },
-  { id: 4233, name: "Facebook page followers", platform: "Facebook", offering: "Page followers" },
-  { id: 4402, name: "Facebook profile followers", platform: "Facebook", offering: "Profile followers" },
-  { id: 3824, name: "Facebook comments", platform: "Facebook", offering: "Comments" },
-  { id: 7460, name: "Facebook shares", platform: "Facebook", offering: "Shares" },
-  { id: 6243, name: "Facebook love reactions", platform: "Facebook", offering: "Love reactions" },
-  { id: 6245, name: "Facebook haha reactions", platform: "Facebook", offering: "Haha reactions" },
-  { id: 6246, name: "Facebook sad reactions", platform: "Facebook", offering: "Sad reactions" },
-  { id: 6247, name: "Facebook care reactions", platform: "Facebook", offering: "Care reactions" },
-  { id: 6248, name: "Facebook angry reactions", platform: "Facebook", offering: "Angry reactions" },
-  { id: 6350, name: "Telegram members", platform: "Telegram", offering: "Members" },
-  { id: 3174, name: "Telegram votes", platform: "Telegram", offering: "Votes" },
-  { id: 6164, name: "Telegram reactions", platform: "Telegram", offering: "Reactions" },
-  { id: 6559, name: "Telegram story views", platform: "Telegram", offering: "Story views" },
-  { id: 6584, name: "Telegram polls", platform: "Telegram", offering: "Polls" },
-];
-
-const featuredById = new Map(featuredServices.map((item, index) => [item.id, { ...item, index }]));
-
-export function featuredService(id: number) {
-  return featuredById.get(id);
-}
-
-export function featuredServiceIds() {
-  return featuredServices.map((item) => item.id);
-}
-
 export function catalogueCopy(raw: string) {
   const text = baseText(raw);
   const lower = text.toLowerCase();
@@ -243,9 +196,9 @@ function offeringRank(offering: string) {
   return index < 0 ? OFFERING_RANK.length : index;
 }
 
-export function compareCatalogue<T extends { platform: string; offering: string; name: string }>(a: T, b: T) {
-  const left = "providerServiceId" in a ? featuredById.get(Number((a as { providerServiceId?: number }).providerServiceId))?.index : undefined;
-  const right = "providerServiceId" in b ? featuredById.get(Number((b as { providerServiceId?: number }).providerServiceId))?.index : undefined;
+export function compareCatalogue<T extends { platform: string; offering: string; name: string; featuredSort?: number | null }>(a: T, b: T) {
+  const left = a.featuredSort;
+  const right = b.featuredSort;
   if (left != null && right != null && left !== right) return left - right;
   const platform = listedRank(PLATFORM_RANK, a.platform) - listedRank(PLATFORM_RANK, b.platform);
   if (platform) return platform;

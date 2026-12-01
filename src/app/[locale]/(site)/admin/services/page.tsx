@@ -31,6 +31,7 @@ const sortOptions = [
 ];
 
 function tabWhere(tab: string): Prisma.ServiceWhereInput {
+  if (tab === "famex") return { featured: true };
   if (tab === "on") return { enabled: true };
   if (tab === "off") return { enabled: false };
   if (tab === "unavailable") return { available: false };
@@ -46,7 +47,7 @@ export default async function AdminServicesPage({
   const rawTab = params.tab ?? "";
   const state = listState({ ...params, tab: rawTab }, "providerServiceId");
   const sort = sortOptions.some((item) => item.value === state.sort) ? state.sort : "providerServiceId";
-  const tab = ["", "on", "off", "unavailable"].includes(state.tab) ? state.tab : "";
+  const tab = ["", "famex", "on", "off", "unavailable"].includes(state.tab) ? state.tab : "";
   const q = state.q;
   const asNumber = Number(q);
   const where: Prisma.ServiceWhereInput = {
@@ -75,6 +76,7 @@ export default async function AdminServicesPage({
     prisma.service.count({ where }),
     Promise.all([
       prisma.service.count(),
+      prisma.service.count({ where: tabWhere("famex") }),
       prisma.service.count({ where: tabWhere("on") }),
       prisma.service.count({ where: tabWhere("off") }),
       prisma.service.count({ where: tabWhere("unavailable") }),
@@ -116,9 +118,10 @@ export default async function AdminServicesPage({
         current={tab}
         items={[
           { value: "", label: "All", count: counts[0], href: listHref(path, listStateValue, { tab: "", page: 1 }) },
-          { value: "on", label: "Visible", count: counts[1], href: listHref(path, listStateValue, { tab: "on", page: 1 }) },
-          { value: "off", label: "Hidden", count: counts[2], href: listHref(path, listStateValue, { tab: "off", page: 1 }) },
-          { value: "unavailable", label: "Unavailable", count: counts[3], href: listHref(path, listStateValue, { tab: "unavailable", page: 1 }) },
+          { value: "famex", label: "On FameX", count: counts[1], href: listHref(path, listStateValue, { tab: "famex", page: 1 }) },
+          { value: "on", label: "Enabled", count: counts[2], href: listHref(path, listStateValue, { tab: "on", page: 1 }) },
+          { value: "off", label: "Disabled", count: counts[3], href: listHref(path, listStateValue, { tab: "off", page: 1 }) },
+          { value: "unavailable", label: "Unavailable", count: counts[4], href: listHref(path, listStateValue, { tab: "unavailable", page: 1 }) },
         ]}
       />
       <ListControls
@@ -139,14 +142,18 @@ export default async function AdminServicesPage({
           save: t("save"),
         }}
         services={services.map((service) => {
-          const placeholderName = catalogueCopy(service.providerName).name;
-          const name = service.nameOverride?.trim() || placeholderName;
+          const copy = catalogueCopy(service.providerName);
+          const name = service.nameOverride?.trim() || copy.name;
           return {
             id: service.id,
             providerServiceId: service.providerServiceId,
             name,
             nameOverride: service.nameOverride ?? "",
-            placeholderName,
+            placeholderName: copy.name,
+            platformOverride: service.platformOverride ?? "",
+            offeringOverride: service.offeringOverride ?? "",
+            placeholderPlatform: copy.platform,
+            placeholderOffering: copy.offering,
             category: service.providerCategory,
             categoryLabel: categoryName.get(service.providerCategory) ?? service.providerCategory,
             description: service.description,
@@ -157,6 +164,8 @@ export default async function AdminServicesPage({
             rateOverride: service.rateOverridePence != null ? (service.rateOverridePence / 100).toFixed(2) : "",
             enabled: service.enabled,
             available: service.available,
+            featured: service.featured,
+            featuredSort: service.featuredSort,
           };
         })}
       />
